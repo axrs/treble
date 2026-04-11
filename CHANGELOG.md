@@ -2,3 +2,4 @@
 
 - Internal: Add the repository, the `.gitignore`, and the MIT licence.
 - Internal: Add the pubspec and the analysis options.
+- Internal: Add the README with the aims of the project.
