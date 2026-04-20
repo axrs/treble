@@ -6,3 +6,6 @@
 - Internal: Add the `treble` library.
 - Add `HttpMethod`, the method of a request, with a constant for each standard method.
 - Internal: Test `HttpMethod`.
+- Add `Headers`, an immutable set of headers. A name can have more than one
+  value, and the comparison of names ignores letter case.
+- Internal: Test `Headers`.
