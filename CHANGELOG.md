@@ -9,3 +9,6 @@
 - Add `Headers`, an immutable set of headers. A name can have more than one
   value, and the comparison of names ignores letter case.
 - Internal: Test `Headers`.
+- Add `CancelToken`, which stops a request. `onCancel` adds a callback and
+  gives a function that removes it.
+- Internal: Test `CancelToken`.

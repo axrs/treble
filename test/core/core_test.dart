@@ -60,4 +60,83 @@ void main() {
       expect(const HttpMethod('PURGE').value, 'PURGE');
     });
   });
+
+  group('CancelToken.onCancel', () {
+    test('calls each callback one time after cancel', () async {
+      final token = CancelToken();
+      var calls = 0;
+      void count() => calls++;
+      token
+        ..onCancel(count)
+        ..onCancel(count);
+      token
+        ..cancel()
+        ..cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 2);
+    });
+
+    test('a removed callback is not called, and the other stays', () async {
+      final token = CancelToken();
+      var calls = 0;
+      void count() => calls++;
+      final remove = token.onCancel(count);
+      token.onCancel(count);
+      remove();
+      remove();
+      token.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 1);
+    });
+
+    test('calls the callback soon for a token that is cancelled already', () async {
+      final token = CancelToken()..cancel();
+      var called = false;
+      final remove = token.onCancel(() => called = true);
+      expect(called, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(called, isTrue);
+      remove();
+    });
+
+    test('a callback removed after cancel, before it runs, does not run', () async {
+      final token = CancelToken();
+      var calls = 0;
+      final remove = token.onCancel(() => calls++);
+      token.cancel();
+      remove();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 0);
+    });
+
+    test('a callback that is not removed still runs one time', () async {
+      final token = CancelToken();
+      var calls = 0;
+      token
+        ..onCancel(() => calls++)
+        ..cancel()
+        ..cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 1);
+    });
+
+    test('the remove function of onCancel works on a cancelled token', () async {
+      final token = CancelToken()..cancel();
+      var called = false;
+      token.onCancel(() => called = true)();
+      await Future<void>.delayed(Duration.zero);
+      expect(called, isFalse);
+    });
+  });
+
+  group('CancelToken', () {
+    test('cancels one time', () async {
+      final token = CancelToken();
+      expect(token.isCancelled, isFalse);
+      token.cancel();
+      token.cancel();
+      expect(token.isCancelled, isTrue);
+      await token.whenCancelled;
+    });
+  });
 }
