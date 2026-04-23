@@ -12,3 +12,6 @@
 - Add `CancelToken`, which stops a request. `onCancel` adds a callback and
   gives a function that removes it.
 - Internal: Test `CancelToken`.
+- Add `RequestUri`, an extension on `Uri` that adds query parameters and
+  path segments, and changes the port and the user information.
+- Internal: Test `RequestUri`.
