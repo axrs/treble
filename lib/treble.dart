@@ -3,5 +3,6 @@ library;
 
 export 'src/core/cancel_token.dart';
 export 'src/core/headers.dart';
+export 'src/core/http_failure.dart';
 export 'src/core/http_method.dart';
 export 'src/core/uri_ext.dart';

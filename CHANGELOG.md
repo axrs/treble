@@ -15,3 +15,7 @@
 - Add `RequestUri`, an extension on `Uri` that adds query parameters and
   path segments, and changes the port and the user information.
 - Internal: Test `RequestUri`.
+- Add `HttpFailure`, the open base class of a failure, with
+  `ConnectionFailure`, `TimeoutFailure`, `CancelledFailure`,
+  `UnexpectedFailure`, `BodyTooLargeFailure`, `SinkFailure`, `AuthFailure`,
+  `InvalidRequestFailure`, and `DecodeFailure`.
