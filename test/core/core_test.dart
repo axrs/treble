@@ -2,6 +2,90 @@ import 'package:test/test.dart';
 import 'package:treble/treble.dart';
 
 void main() {
+  group('Result', () {
+    test('folds an Ok and an Err', () {
+      const Result<int> ok = Ok(1);
+      const Result<int> err = Err(ConnectionFailure('down'));
+      expect(ok.fold(ok: (v) => 'v$v', err: (f) => f.message), 'v1');
+      expect(err.fold(ok: (v) => 'v$v', err: (f) => f.message), 'down');
+    });
+
+    test('maps the value of an Ok only', () {
+      expect(const Ok(2).map((v) => v * 2).valueOrNull, 4);
+      const Result<int> err = Err(TimeoutFailure('slow'));
+      final mapped = err.map((v) => v * 2);
+      expect(mapped.valueOrNull, isNull);
+      expect(mapped.failureOrNull, isA<TimeoutFailure>());
+    });
+
+    test('flatMap chains an Ok and stops at an Err', () async {
+      final chained = await const Ok(2).flatMap((v) async => Ok('$v'));
+      expect(chained.valueOrNull, '2');
+      var called = false;
+      const Result<int> err = Err(CancelledFailure());
+      final stopped = await err.flatMap((v) {
+        called = true;
+        return Ok(v);
+      });
+      expect(called, isFalse);
+      expect(stopped.failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('andThen chains an Ok and stops at an Err', () {
+      expect(const Ok(2).andThen((v) => Ok('$v')).valueOrNull, '2');
+      expect(
+        const Ok(2).andThen<int>((v) => const Err(DecodeFailure('bad'))).failureOrNull,
+        isA<DecodeFailure>(),
+      );
+      var called = false;
+      const Result<int> err = Err(CancelledFailure());
+      final stopped = err.andThen((v) {
+        called = true;
+        return Ok(v);
+      });
+      expect(called, isFalse);
+      expect(stopped.failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('recover changes an Err and keeps an Ok', () async {
+      const Result<int> err = Err(TimeoutFailure('slow'));
+      final recovered = await err.recover(
+        (failure) => switch (failure) {
+          TimeoutFailure() => const Ok(0),
+          _ => Err(failure),
+        },
+      );
+      expect(recovered.valueOrNull, 0);
+      final kept = await err.recover((failure) async => Err(failure));
+      expect(kept.failureOrNull, isA<TimeoutFailure>());
+      var called = false;
+      final ok = await const Ok(1).recover((failure) {
+        called = true;
+        return const Ok(2);
+      });
+      expect(called, isFalse);
+      expect(ok.valueOrNull, 1);
+    });
+  });
+
+  group('Result helpers', () {
+    test('isOk and isErr tell the kind of result', () {
+      const Result<int> ok = Ok(1);
+      const Result<int> err = Err(CancelledFailure());
+      expect([ok.isOk, ok.isErr], [true, false]);
+      expect([err.isOk, err.isErr], [false, true]);
+    });
+
+    test('valueOr gives the value or the fallback', () {
+      const Result<int> ok = Ok(1);
+      const Result<int> err = Err(CancelledFailure());
+      expect(ok.valueOr(0), 1);
+      expect(err.valueOr(0), 0);
+      const Result<int?> nullOk = Ok(null);
+      expect(nullOk.valueOr(5), isNull);
+    });
+  });
+
   group('Headers', () {
     test('ignores the letter case of names', () {
       final headers = Headers.of({'Content-Type': 'text/plain'});

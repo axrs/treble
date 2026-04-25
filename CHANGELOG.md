@@ -19,3 +19,7 @@
   `ConnectionFailure`, `TimeoutFailure`, `CancelledFailure`,
   `UnexpectedFailure`, `BodyTooLargeFailure`, `SinkFailure`, `AuthFailure`,
   `InvalidRequestFailure`, and `DecodeFailure`.
+- Add `Result`, a sealed type with `Ok` for a value and `Err` for an
+  `HttpFailure`. It has `fold`, `map`, `flatMap`, `andThen`, `recover`, and
+  `valueOr`.
+- Internal: Test `Result`.
