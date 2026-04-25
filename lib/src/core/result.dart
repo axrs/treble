@@ -154,3 +154,48 @@ final class Err<T> extends Result<T> {
   @override
   String toString() => 'Err($failure)';
 }
+
+/// The [Result] operations on a future result.
+///
+/// These methods remove the inner `await` from a chain. Each method waits for
+/// the result and then does the same operation as the [Result] method.
+///
+/// ```dart
+/// final user = await request
+///     .fetch()
+///     .andThen((r) => r.rest.assertStatus(201))
+///     .andThen((r) => r.json.decode(User.fromJson));
+/// ```
+extension FutureResult<T> on Future<Result<T>> {
+  /// Waits for the result and changes the value of an [Ok] with [f].
+  ///
+  /// See [Result.map].
+  Future<Result<R>> map<R>(R Function(T value) f) async => (await this).map(f);
+
+  /// Waits for the result and starts the synchronous operation [f].
+  ///
+  /// See [Result.andThen].
+  Future<Result<R>> andThen<R>(Result<R> Function(T value) f) async => (await this).andThen(f);
+
+  /// Waits for the result and starts the operation [f].
+  ///
+  /// See [Result.flatMap].
+  Future<Result<R>> flatMap<R>(FutureOr<Result<R>> Function(T value) f) async => (await this).flatMap(f);
+
+  /// Waits for the result and starts the operation [f] with the failure.
+  ///
+  /// See [Result.recover].
+  Future<Result<T>> recover(FutureOr<Result<T>> Function(HttpFailure failure) f) async => (await this).recover(f);
+
+  /// Waits for the result and gives the value of an [Ok], or [fallback] for
+  /// an [Err].
+  ///
+  /// See [Result.valueOr].
+  Future<T> valueOr(T fallback) async => (await this).valueOr(fallback);
+
+  /// Waits for the result and calls [ok] or [err].
+  ///
+  /// See [Result.fold].
+  Future<R> fold<R>({required R Function(T value) ok, required R Function(HttpFailure failure) err}) async =>
+      (await this).fold(ok: ok, err: err);
+}

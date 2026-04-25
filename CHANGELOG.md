@@ -23,3 +23,6 @@
   `HttpFailure`. It has `fold`, `map`, `flatMap`, `andThen`, `recover`, and
   `valueOr`.
 - Internal: Test `Result`.
+- Add `FutureResult`, an extension on `Future<Result>` that chains the
+  operations of `Result` without an inner `await`.
+- Internal: Test `FutureResult`.

@@ -84,6 +84,38 @@ void main() {
       const Result<int?> nullOk = Ok(null);
       expect(nullOk.valueOr(5), isNull);
     });
+
+    test('valueOr waits for a future result', () async {
+      expect(await Future.value(const Ok(3) as Result<int>).valueOr(0), 3);
+      expect(await Future.value(const Err<int>(CancelledFailure()) as Result<int>).valueOr(0), 0);
+    });
+  });
+
+  group('FutureResult', () {
+    Future<Result<int>> ok(int v) async => Ok(v);
+    Future<Result<int>> err() async => const Err(TimeoutFailure('slow'));
+
+    test('chains a future Ok without an inner await', () async {
+      final result = await ok(2).map((v) => v + 1).andThen((v) => Ok(v * 2)).flatMap((v) async => Ok('$v'));
+      expect(result.valueOrNull, '6');
+    });
+
+    test('stops at a future Err and recovers it', () async {
+      var called = false;
+      final result = await err()
+          .andThen((v) {
+            called = true;
+            return Ok(v);
+          })
+          .recover((failure) => const Ok(0));
+      expect(called, isFalse);
+      expect(result.valueOrNull, 0);
+    });
+
+    test('folds a future result', () async {
+      expect(await ok(1).fold(ok: (v) => 'v$v', err: (f) => f.message), 'v1');
+      expect(await err().fold(ok: (v) => 'v$v', err: (f) => f.message), 'slow');
+    });
   });
 
   group('Headers', () {
