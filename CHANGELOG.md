@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add `Response`, the interface of the reply of a server: the status, the
+  reason, the headers, the bytes, and the text of the body.
+
 ## 0.0.1
 
 - Add `HttpMethod`, the method of a request, with a constant for each
