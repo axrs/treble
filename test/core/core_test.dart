@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:treble/treble.dart';
 
@@ -361,4 +363,52 @@ void main() {
       await token.whenCancelled;
     });
   });
+
+  group('DefaultResponse', () {
+    test('decodes UTF-8 text', () {
+      final response = DefaultResponse.text(status: 200, body: 'hé');
+      expect(response.text.valueOrNull, 'hé');
+    });
+
+    test('gives a DecodeFailure for bytes that are not UTF-8', () {
+      final response = DefaultResponse(status: 200, bytes: [0xff, 0xfe]);
+      expect(response.text.failureOrNull, isA<DecodeFailure>());
+    });
+
+    test('a response keeps its bytes after a change to the source', () {
+      final bytes = [1, 2];
+      final response = DefaultResponse(status: 200, bytes: bytes);
+      bytes[0] = 9;
+      expect(response.bytes, [1, 2]);
+      expect(response.copyWith(bytes: bytes).bytes, [9, 2]);
+      bytes[1] = 9;
+      expect(response.copyWith(bytes: bytes).bytes, [9, 9]);
+    });
+
+    test('the bytes of a response cannot change', () {
+      expect(() => DefaultResponse(status: 200, bytes: [1]).bytes[0] = 2, throwsUnsupportedError);
+      expect(() => DefaultResponse.text(status: 200, body: 'a').bytes.add(1), throwsUnsupportedError);
+      expect(() => DefaultResponse(status: 200).copyWith(bytes: [1]).bytes[0] = 2, throwsUnsupportedError);
+    });
+
+    test('copyWith keeps the original', () {
+      final response = DefaultResponse(status: 200, reason: 'OK');
+      final copy = response.copyWith(status: 404);
+      expect(response.status, 200);
+      expect(copy.status, 404);
+      expect(copy.reason, 'OK');
+    });
+
+    test('a body labelled US-ASCII decodes as Windows-1252', () {
+      Response labelled(String charset, List<int> bytes) => DefaultResponse(
+        status: 200,
+        headers: Headers.of({'Content-Type': 'text/plain; charset=$charset'}),
+        bytes: bytes,
+      );
+      expect(labelled('us-ascii', [0x63, 0xe9, 0x80]).text.valueOrNull, 'cé€');
+      expect(labelled('ASCII', utf8.encode('café')).text.valueOrNull, 'café');
+      expect(labelled('us-ascii', [0x61]).text.valueOrNull, 'a');
+    });
+  });
+
 }

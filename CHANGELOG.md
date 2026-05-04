@@ -2,6 +2,10 @@
 
 - Add `Response`, the interface of the reply of a server: the status, the
   reason, the headers, the bytes, and the text of the body.
+- Add `DefaultResponse`, an immutable `Response` that keeps a copy of its
+  bytes that cannot change. The charset of the `Content-Type` header
+  selects the decoder of `text`. The default is UTF-8.
+- Internal: Test `DefaultResponse`.
 
 ## 0.0.1
 
