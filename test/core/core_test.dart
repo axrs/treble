@@ -120,6 +120,51 @@ void main() {
     });
   });
 
+  group('StatusClass', () {
+    test('gives the class of each status', () {
+      const cases = {
+        99: StatusClass.unknown,
+        100: StatusClass.informational,
+        199: StatusClass.informational,
+        200: StatusClass.success,
+        299: StatusClass.success,
+        300: StatusClass.redirection,
+        399: StatusClass.redirection,
+        400: StatusClass.clientError,
+        499: StatusClass.clientError,
+        500: StatusClass.serverError,
+        599: StatusClass.serverError,
+        600: StatusClass.unknown,
+      };
+      for (final MapEntry(key: status, value: expected) in cases.entries) {
+        expect(StatusClass.of(status), expected, reason: '$status');
+        expect(DefaultResponse(status: status).statusClass, expected, reason: '$status');
+      }
+    });
+
+    test('gives the status flags of a response', () {
+      final ok = DefaultResponse(status: 204);
+      final missing = DefaultResponse(status: 404);
+      final broken = DefaultResponse(status: 502);
+      expect([ok.isSuccess, ok.isClientError, ok.isServerError], [true, false, false]);
+      expect([missing.isSuccess, missing.isClientError, missing.isServerError], [false, true, false]);
+      expect([broken.isSuccess, broken.isClientError, broken.isServerError], [false, false, true]);
+    });
+
+    test('a switch selects an arm from the status class', () {
+      String pathway(Response response) => switch (response) {
+        Response(status: 409) => 'conflict',
+        Response(statusClass: StatusClass.clientError) => 'client',
+        Response(statusClass: StatusClass.serverError) => 'server',
+        _ => 'other',
+      };
+      expect(pathway(DefaultResponse(status: 409)), 'conflict');
+      expect(pathway(DefaultResponse(status: 422)), 'client');
+      expect(pathway(DefaultResponse(status: 503)), 'server');
+      expect(pathway(DefaultResponse(status: 200)), 'other');
+    });
+  });
+
   group('Headers', () {
     test('ignores the letter case of names', () {
       final headers = Headers.of({'Content-Type': 'text/plain'});

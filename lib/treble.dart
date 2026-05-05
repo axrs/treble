@@ -7,4 +7,5 @@ export 'src/core/http_failure.dart';
 export 'src/core/http_method.dart';
 export 'src/core/response.dart' hide adoptResponse, charsetOf, decodeText, frozenBytes;
 export 'src/core/result.dart';
+export 'src/core/status.dart';
 export 'src/core/uri_ext.dart';

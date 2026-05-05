@@ -6,6 +6,10 @@
   bytes that cannot change. The charset of the `Content-Type` header
   selects the decoder of `text`. The default is UTF-8.
 - Internal: Test `DefaultResponse`.
+- Add `StatusClass`, the class of a status code, and `ResponseStatus`, an
+  extension that gives `statusClass`, `isSuccess`, `isClientError`, and
+  `isServerError` of a `Response`.
+- Internal: Test `StatusClass` and `ResponseStatus`.
 
 ## 0.0.1
 
