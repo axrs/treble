@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Add `RequestBody`, the open base class of the body of a request, and
+  `EncodedBody`, the bytes or the stream that a wire sends, with a content
+  type, a content encoding, and a length.
+
 ## 0.0.2
 
 - Add `Response`, the interface of the reply of a server: the status, the
