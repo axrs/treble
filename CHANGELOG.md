@@ -10,6 +10,9 @@
   extension that gives `statusClass`, `isSuccess`, `isClientError`, and
   `isServerError` of a `Response`.
 - Internal: Test `StatusClass` and `ResponseStatus`.
+- Add `AssertionFailure`, a failure because a response did not agree with
+  an assertion, and `StatusFailure`, a failure because the status of a
+  response was not an expected status.
 
 ## 0.0.1
 

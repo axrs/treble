@@ -1,3 +1,6 @@
+import 'response.dart';
+import 'status.dart';
+
 /// The cause of a failed HTTP operation.
 ///
 /// The set of failures is open. Extend this class to report a failure that
@@ -108,4 +111,50 @@ final class InvalidRequestFailure extends HttpFailure {
 final class DecodeFailure extends HttpFailure {
   /// Creates a failure with [message] and an optional [cause].
   const DecodeFailure(super.message, {super.cause});
+}
+
+/// A failure because a response did not agree with an assertion.
+final class AssertionFailure extends HttpFailure {
+  /// Creates a failure with [message] for [response].
+  const AssertionFailure(super.message, {required this.response, super.cause});
+
+  /// The response that did not agree with the assertion.
+  final Response response;
+}
+
+/// A failure because the status code of a response was not an expected
+/// status.
+///
+/// A `switch` can select a pathway for each status:
+///
+/// ```dart
+/// switch (result) {
+///   case Err(failure: StatusFailure(status: 409, :final response)):
+///     print('Conflict: ${response.text.valueOrNull}');
+///   case Err(:final failure):
+///     print('Failed: $failure');
+///   case Ok():
+///     print('Done');
+/// }
+/// ```
+///
+/// This failure is not [retryable]. A status check runs after the wire sent
+/// the request. To send a request again for a status, set
+/// `RetryWire.retryWhen`.
+final class StatusFailure extends AssertionFailure {
+  /// Creates a failure for [response] and the [expected] statuses.
+  ///
+  /// The [expected] text describes the statuses, for example `<201>`. The
+  /// default [message] contains the actual and the expected statuses.
+  StatusFailure({required super.response, required this.expected, String? message})
+    : super(message ?? 'The status ${response.status} is not correct. Expected: $expected.');
+
+  /// The text that describes the expected statuses.
+  final String expected;
+
+  /// The status code of the response.
+  int get status => response.status;
+
+  /// The class of the status code of the response.
+  StatusClass get statusClass => response.statusClass;
 }
