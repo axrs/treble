@@ -334,12 +334,26 @@ void main() {
     test('a body keeps its data after a change to the source', () {
       final bytes = [1, 2];
       final binary = BytesBody(bytes);
+      final list = [1];
+      final map = <String, Object?>{'list': list, 'name': 'Jeff'};
+      final json = JsonBody(map);
       bytes[0] = 9;
+      list.add(2);
+      map['name'] = 'Walter';
       expect(binary.bytes, [1, 2]);
+      expect(utf8.decode(json.encode().valueOrNull!.bytes!), '{"list":[1],"name":"Jeff"}');
+      expect(json.json, isA<Map<String, Object?>>());
     });
 
     test('the data of a body cannot change', () {
       expect(() => BytesBody([1]).bytes[0] = 2, throwsUnsupportedError);
+      final json =
+          JsonBody({
+                'a': [1],
+              }).json!
+              as Map<String, Object?>;
+      expect(() => json['b'] = 2, throwsUnsupportedError);
+      expect(() => (json['a']! as List<Object?>).add(2), throwsUnsupportedError);
     });
   });
 

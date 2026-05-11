@@ -129,3 +129,71 @@ final class BytesBody extends RequestBody {
   @override
   String toString() => '<${bytes.length} bytes>';
 }
+
+/// A body that is a value, encoded as JSON.
+final class JsonBody extends RequestBody {
+  /// Creates a body from a copy of the [json] value.
+  ///
+  /// The body copies each [Map] and [List] in [json]. Thus a later change
+  /// to them does not change the body. The body does not copy an object of a
+  /// different type, for example an object with a `toJson` method. If a [Map] or
+  /// a [List] contains itself, [encode] returns an [InvalidRequestFailure].
+  JsonBody(Object? json) : json = _frozenJson(json, Set.identity());
+
+  /// The value to encode, for example a [Map] or a [List]. Each [Map] and
+  /// [List] in it cannot change.
+  final Object? json;
+
+  @override
+  Result<EncodedBody> encode() {
+    try {
+      return Ok(
+        EncodedBody.bytes(
+          utf8.encode(jsonEncode(json)),
+          contentType: 'application/json; charset=utf-8',
+        ),
+      );
+    } on Object catch (error) {
+      return Err(
+        InvalidRequestFailure(
+          'The value cannot be encoded as JSON.',
+          cause: error,
+        ),
+      );
+    }
+  }
+
+  @override
+  String toString() => '$json';
+}
+
+/// Returns a copy of [value] in which each [Map] and [List] cannot change.
+///
+/// The [parents] are the maps and lists that contain [value]. A map or a
+/// list that contains itself becomes a [_Cycle], which JSON cannot encode.
+Object? _frozenJson(Object? value, Set<Object> parents) {
+  if (value is! Map && value is! List) return value;
+  if (!parents.add(value!)) return const _Cycle();
+  try {
+    return switch (value) {
+      Map<String, Object?>() => Map<String, Object?>.unmodifiable({
+        for (final MapEntry(:key, value: item) in value.entries) key: _frozenJson(item, parents),
+      }),
+      Map<Object?, Object?>() => Map<Object?, Object?>.unmodifiable({
+        for (final MapEntry(:key, value: item) in value.entries) key: _frozenJson(item, parents),
+      }),
+      List<Object?>() => List<Object?>.unmodifiable([for (final item in value) _frozenJson(item, parents)]),
+      _ => value,
+    };
+  } finally {
+    parents.remove(value);
+  }
+}
+
+/// A marker for a map or a list that contains itself.
+final class _Cycle {
+  const _Cycle();
+
+  @override
+  String toString() => '<cycle>';
+}

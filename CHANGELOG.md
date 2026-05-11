@@ -6,6 +6,10 @@
 - Add `EmptyBody`, `TextBody` with UTF-8 text, and `BytesBody`, which keeps
   a copy of its bytes that cannot change.
 - Internal: Test `BytesBody`.
+- Add `JsonBody`, which encodes a value as JSON. It keeps a copy of each
+  `Map` and `List` that cannot change. A value that JSON cannot encode
+  gives an `InvalidRequestFailure`.
+- Internal: Test `JsonBody`.
 
 ## 0.0.2
 
