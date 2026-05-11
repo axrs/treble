@@ -3,6 +3,9 @@
 - Add `RequestBody`, the open base class of the body of a request, and
   `EncodedBody`, the bytes or the stream that a wire sends, with a content
   type, a content encoding, and a length.
+- Add `EmptyBody`, `TextBody` with UTF-8 text, and `BytesBody`, which keeps
+  a copy of its bytes that cannot change.
+- Internal: Test `BytesBody`.
 
 ## 0.0.2
 

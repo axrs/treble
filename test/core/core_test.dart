@@ -330,6 +330,19 @@ void main() {
     });
   });
 
+  group('RequestBody', () {
+    test('a body keeps its data after a change to the source', () {
+      final bytes = [1, 2];
+      final binary = BytesBody(bytes);
+      bytes[0] = 9;
+      expect(binary.bytes, [1, 2]);
+    });
+
+    test('the data of a body cannot change', () {
+      expect(() => BytesBody([1]).bytes[0] = 2, throwsUnsupportedError);
+    });
+  });
+
   group('CancelToken.onCancel', () {
     test('calls each callback one time after cancel', () async {
       final token = CancelToken();

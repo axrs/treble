@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'http_failure.dart';
+import 'response.dart';
 import 'result.dart';
 
 /// The body of an HTTP request.
@@ -76,4 +79,53 @@ final class EncodedBody {
 
   /// The number of bytes, or `null` if it is not known.
   int? get length => bytes?.length ?? _length;
+}
+
+/// A body that has no data.
+final class EmptyBody extends RequestBody {
+  /// Creates a body that has no data.
+  const EmptyBody();
+
+  @override
+  Result<EncodedBody> encode() => const Ok(EncodedBody.bytes([]));
+
+  @override
+  String toString() => '';
+}
+
+/// A body that is text, encoded as UTF-8.
+final class TextBody extends RequestBody {
+  /// Creates a body from [text].
+  const TextBody(this.text);
+
+  /// The text to send.
+  final String text;
+
+  @override
+  Result<EncodedBody> encode() => Ok(
+    EncodedBody.bytes(
+      utf8.encode(text),
+      contentType: 'text/plain; charset=utf-8',
+    ),
+  );
+
+  @override
+  String toString() => text;
+}
+
+/// A body that is a list of bytes.
+final class BytesBody extends RequestBody {
+  /// Creates a body from a copy of [bytes].
+  ///
+  /// A later change to [bytes] does not change the body.
+  BytesBody(List<int> bytes) : bytes = frozenBytes(bytes);
+
+  /// The bytes to send. The list cannot change.
+  final List<int> bytes;
+
+  @override
+  Result<EncodedBody> encode() => Ok(EncodedBody.bytes(bytes));
+
+  @override
+  String toString() => '<${bytes.length} bytes>';
 }
