@@ -14,6 +14,10 @@
   `application/x-www-form-urlencoded`. `param` gives a copy with one more
   value.
 - Internal: Test `FormBody`.
+- Add `MultipartBody`, which encodes `FieldPart` and `FilePart` parts as
+  `multipart/form-data` with a new random boundary each time. A `FilePart`
+  with a media type that is not valid gives an `InvalidRequestFailure`.
+- Internal: Test `MultipartBody`.
 
 ## 0.0.2
 

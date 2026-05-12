@@ -341,31 +341,64 @@ void main() {
       expect(next.copyWith(fields: const {}).fields, isEmpty);
     });
 
+    test('MultipartBody encodes each part between boundaries', () {
+      final body = MultipartBody([
+        const FieldPart('name', 'jeff'),
+        const FieldPart('name', 'walter'),
+        FilePart('file', [104, 105], filename: 'a"b.txt', contentType: 'text/plain'),
+      ]);
+      final encoded = body.encode().valueOrNull!;
+      final type = encoded.contentType!;
+      expect(type, startsWith('multipart/form-data; boundary=treble-boundary-'));
+      final boundary = type.split('boundary=').last;
+      final text = utf8.decode(encoded.bytes!);
+      expect(
+        text,
+        '--$boundary\r\n'
+        'content-disposition: form-data; name="name"\r\n\r\njeff\r\n'
+        '--$boundary\r\n'
+        'content-disposition: form-data; name="name"\r\n\r\nwalter\r\n'
+        '--$boundary\r\n'
+        'content-disposition: form-data; name="file"; filename="a%22b.txt"\r\n'
+        'content-type: text/plain\r\n\r\nhi\r\n'
+        '--$boundary--\r\n',
+      );
+      expect(body.repeatable, isTrue);
+      expect(body.encode().valueOrNull!.contentType, isNot(type));
+    });
+
     test('a body keeps its data after a change to the source', () {
       final bytes = [1, 2];
       final binary = BytesBody(bytes);
+      final file = FilePart('f', bytes);
       final fields = {
         'a': ['1'],
       };
       final form = FormBody(fields);
+      final parts = <Part>[const FieldPart('a', 'b')];
+      final multipart = MultipartBody(parts);
       final list = [1];
       final map = <String, Object?>{'list': list, 'name': 'Jeff'};
       final json = JsonBody(map);
       bytes[0] = 9;
       fields['a']!.add('2');
       fields['b'] = ['3'];
+      parts.add(const FieldPart('c', 'd'));
       list.add(2);
       map['name'] = 'Walter';
       expect(binary.bytes, [1, 2]);
+      expect(file.bytes, [1, 2]);
       expect(form.fields, {
         'a': ['1'],
       });
+      expect(multipart.parts, hasLength(1));
       expect(utf8.decode(json.encode().valueOrNull!.bytes!), '{"list":[1],"name":"Jeff"}');
       expect(json.json, isA<Map<String, Object?>>());
     });
 
     test('the data of a body cannot change', () {
       expect(() => BytesBody([1]).bytes[0] = 2, throwsUnsupportedError);
+      expect(() => FilePart('f', [1]).bytes.add(2), throwsUnsupportedError);
       expect(
         () => FormBody({
           'a': ['1'],
@@ -378,6 +411,7 @@ void main() {
         }).fields['a']!.add('2'),
         throwsUnsupportedError,
       );
+      expect(() => MultipartBody([]).parts.add(const FieldPart('a', 'b')), throwsUnsupportedError);
       final json =
           JsonBody({
                 'a': [1],
@@ -385,6 +419,13 @@ void main() {
               as Map<String, Object?>;
       expect(() => json['b'] = 2, throwsUnsupportedError);
       expect(() => (json['a']! as List<Object?>).add(2), throwsUnsupportedError);
+    });
+
+    test('MultipartBody gives an InvalidRequestFailure for a bad media type', () {
+      final body = MultipartBody([
+        FilePart('file', [1], contentType: 'not a type'),
+      ]);
+      expect(body.encode().failureOrNull, isA<InvalidRequestFailure>());
     });
   });
 

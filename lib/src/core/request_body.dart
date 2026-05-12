@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'http_failure.dart';
 import 'response.dart';
@@ -207,6 +209,109 @@ final class FormBody extends RequestBody {
 
   @override
   String toString() => '$fields';
+}
+
+/// A body of parts, encoded as `multipart/form-data`.
+final class MultipartBody extends RequestBody {
+  /// Creates a body from a copy of [parts].
+  ///
+  /// A later change to [parts] does not change the body.
+  MultipartBody([List<Part> parts = const []]) : parts = List.unmodifiable(parts);
+
+  /// The parts to send, in sequence. The list cannot change.
+  final List<Part> parts;
+
+  /// Returns a copy that has new [parts].
+  MultipartBody copyWith({List<Part>? parts}) =>
+      MultipartBody(parts ?? this.parts);
+
+  @override
+  Result<EncodedBody> encode() {
+    for (final part in parts) {
+      if (part is FilePart && !_mediaType.hasMatch(part.contentType)) {
+        return Err(InvalidRequestFailure('The media type "${part.contentType}" is not valid.'));
+      }
+    }
+    final boundary = _boundary();
+    final out = BytesBuilder(copy: false);
+    void line([String text = '']) => out.add(utf8.encode('$text\r\n'));
+    for (final part in parts) {
+      line('--$boundary');
+      switch (part) {
+        case FieldPart(:final name, :final value):
+          line('content-disposition: form-data; name="${_escape(name)}"');
+          line();
+          out.add(utf8.encode(value));
+        case FilePart(:final name, :final bytes, :final filename, :final contentType):
+          final file = filename == null ? '' : '; filename="${_escape(filename)}"';
+          line('content-disposition: form-data; name="${_escape(name)}"$file');
+          line('content-type: $contentType');
+          line();
+          out.add(bytes);
+      }
+      line();
+    }
+    line('--$boundary--');
+    return Ok(EncodedBody.bytes(out.takeBytes(), contentType: 'multipart/form-data; boundary=$boundary'));
+  }
+
+  static final RegExp _mediaType = RegExp(r'^[\w!#$&^.+-]+/[\w!#$&^.+-]+(\s*;[^\r\n]*)?$');
+
+  static const String _chars = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+  static String _boundary() {
+    final random = Random.secure();
+    final suffix = String.fromCharCodes(
+      List.generate(40, (_) => _chars.codeUnitAt(random.nextInt(_chars.length))),
+    );
+    return 'treble-boundary-$suffix';
+  }
+
+  static String _escape(String value) =>
+      value.replaceAll(RegExp(r'\r\n|\r|\n'), '%0D%0A').replaceAll('"', '%22');
+
+  @override
+  String toString() => '<${parts.length} parts>';
+}
+
+/// One part of a [MultipartBody].
+sealed class Part {
+  /// Creates a part for the form field [name].
+  const Part(this.name);
+
+  /// The name of the form field.
+  final String name;
+}
+
+/// A [Part] that is a text field.
+final class FieldPart extends Part {
+  /// Creates a text field [name] with [value].
+  const FieldPart(super.name, this.value);
+
+  /// The text of the field.
+  final String value;
+}
+
+/// A [Part] that is a file.
+final class FilePart extends Part {
+  /// Creates a file field [name] from a copy of [bytes].
+  ///
+  /// A later change to [bytes] does not change the part.
+  FilePart(
+    super.name,
+    List<int> bytes, {
+    this.filename,
+    this.contentType = 'application/octet-stream',
+  }) : bytes = frozenBytes(bytes);
+
+  /// The content of the file. The list cannot change.
+  final List<int> bytes;
+
+  /// The name of the file, or `null`.
+  final String? filename;
+
+  /// The media type of the file.
+  final String contentType;
 }
 
 /// Returns a copy of [value] in which each [Map] and [List] cannot change.
