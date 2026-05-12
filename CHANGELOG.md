@@ -18,6 +18,8 @@
   `multipart/form-data` with a new random boundary each time. A `FilePart`
   with a media type that is not valid gives an `InvalidRequestFailure`.
 - Internal: Test `MultipartBody`.
+- Add `StreamBody`, which sends a stream of bytes with an optional length.
+  A wire cannot send it again, so it is not `repeatable`.
 
 ## 0.0.2
 

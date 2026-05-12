@@ -274,6 +274,31 @@ final class MultipartBody extends RequestBody {
   String toString() => '<${parts.length} parts>';
 }
 
+/// A body that is a stream of bytes.
+///
+/// A stream can be read only one time. Thus a wire cannot send this body
+/// again.
+final class StreamBody extends RequestBody {
+  /// Creates a body from [stream] with an optional [length] in bytes.
+  const StreamBody(this.stream, {this.length});
+
+  /// The source of the bytes.
+  final Stream<List<int>> stream;
+
+  /// The number of bytes in the stream, or `null` if it is not known.
+  final int? length;
+
+  @override
+  bool get repeatable => false;
+
+  @override
+  Result<EncodedBody> encode() =>
+      Ok(EncodedBody.stream(stream, length: length));
+
+  @override
+  String toString() => '<stream>';
+}
+
 /// One part of a [MultipartBody].
 sealed class Part {
   /// Creates a part for the form field [name].
