@@ -10,6 +10,10 @@
   `Map` and `List` that cannot change. A value that JSON cannot encode
   gives an `InvalidRequestFailure`.
 - Internal: Test `JsonBody`.
+- Add `FormBody`, which encodes fields as
+  `application/x-www-form-urlencoded`. `param` gives a copy with one more
+  value.
+- Internal: Test `FormBody`.
 
 ## 0.0.2
 

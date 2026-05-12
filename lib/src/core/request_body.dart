@@ -167,6 +167,48 @@ final class JsonBody extends RequestBody {
   String toString() => '$json';
 }
 
+/// A body of form fields, encoded as `application/x-www-form-urlencoded`.
+final class FormBody extends RequestBody {
+  /// Creates a body from a copy of [fields].
+  ///
+  /// A later change to [fields] does not change the body.
+  FormBody([Map<String, List<String>> fields = const {}])
+    : fields = Map.unmodifiable({
+        for (final MapEntry(:key, :value) in fields.entries) key: List<String>.unmodifiable(value),
+      });
+
+  /// The values of each field name. The map and its lists cannot change.
+  final Map<String, List<String>> fields;
+
+  /// Returns a copy that has new [fields].
+  FormBody copyWith({Map<String, List<String>>? fields}) =>
+      FormBody(fields ?? this.fields);
+
+  /// Returns a copy that has one more [value] for the field [name].
+  FormBody param(String name, Object value) => FormBody({
+    ...fields,
+    name: [...?fields[name], '$value'],
+  });
+
+  @override
+  Result<EncodedBody> encode() => Ok(
+    EncodedBody.bytes(
+      utf8.encode(
+        [
+          for (final MapEntry(:key, value: values) in fields.entries)
+            for (final value in values)
+              '${Uri.encodeQueryComponent(key)}='
+                  '${Uri.encodeQueryComponent(value)}',
+        ].join('&'),
+      ),
+      contentType: 'application/x-www-form-urlencoded; charset=utf-8',
+    ),
+  );
+
+  @override
+  String toString() => '$fields';
+}
+
 /// Returns a copy of [value] in which each [Map] and [List] cannot change.
 ///
 /// The [parents] are the maps and lists that contain [value]. A map or a

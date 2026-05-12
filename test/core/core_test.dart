@@ -331,22 +331,53 @@ void main() {
   });
 
   group('RequestBody', () {
+    test('FormBody.param returns a new instance', () {
+      final form = FormBody();
+      final next = form.param('a', 1).param('a', 2);
+      expect(form.fields, isEmpty);
+      expect(next.fields, {
+        'a': ['1', '2'],
+      });
+      expect(next.copyWith(fields: const {}).fields, isEmpty);
+    });
+
     test('a body keeps its data after a change to the source', () {
       final bytes = [1, 2];
       final binary = BytesBody(bytes);
+      final fields = {
+        'a': ['1'],
+      };
+      final form = FormBody(fields);
       final list = [1];
       final map = <String, Object?>{'list': list, 'name': 'Jeff'};
       final json = JsonBody(map);
       bytes[0] = 9;
+      fields['a']!.add('2');
+      fields['b'] = ['3'];
       list.add(2);
       map['name'] = 'Walter';
       expect(binary.bytes, [1, 2]);
+      expect(form.fields, {
+        'a': ['1'],
+      });
       expect(utf8.decode(json.encode().valueOrNull!.bytes!), '{"list":[1],"name":"Jeff"}');
       expect(json.json, isA<Map<String, Object?>>());
     });
 
     test('the data of a body cannot change', () {
       expect(() => BytesBody([1]).bytes[0] = 2, throwsUnsupportedError);
+      expect(
+        () => FormBody({
+          'a': ['1'],
+        }).fields['b'] = [],
+        throwsUnsupportedError,
+      );
+      expect(
+        () => FormBody({
+          'a': ['1'],
+        }).fields['a']!.add('2'),
+        throwsUnsupportedError,
+      );
       final json =
           JsonBody({
                 'a': [1],
