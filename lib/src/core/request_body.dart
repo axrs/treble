@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'gzip/gzip.dart';
 import 'http_failure.dart';
 import 'response.dart';
 import 'result.dart';
@@ -297,6 +298,67 @@ final class StreamBody extends RequestBody {
 
   @override
   String toString() => '<stream>';
+}
+
+/// A body that compresses a different [body] with gzip.
+///
+/// The transport sends the header `Content-Encoding: gzip`, and the
+/// `Content-Type` of [body]. Use it for a large body, for example a big JSON
+/// document, to a server that accepts gzip data.
+///
+/// ```dart
+/// await api.post('reports', body: GzipBody(JsonBody(report)));
+/// ```
+///
+/// The body is repeatable if [body] is repeatable. A [StreamBody] stays a
+/// stream, and the compressed length is not known.
+///
+/// Only a platform with `dart:io` can compress data. On a different
+/// platform, for example the web, [encode] returns an
+/// [InvalidRequestFailure]. To compress only where it is possible, use
+/// `GzipRequestWire`.
+final class GzipBody extends RequestBody {
+  /// Creates a body that compresses [body] with gzip at [level].
+  ///
+  /// The [level] is from 1 (fast) to 9 (small). The default is 6.
+  const GzipBody(this.body, {this.level = 6});
+
+  /// The body to compress.
+  final RequestBody body;
+
+  /// The compression level, from 1 (fast) to 9 (small).
+  final int level;
+
+  @override
+  bool get repeatable => body.repeatable;
+
+  @override
+  Result<EncodedBody> encode() {
+    if (level < 1 || level > 9) {
+      return Err(InvalidRequestFailure('The gzip level $level is not from 1 to 9.'));
+    }
+    switch (body.encode()) {
+      case Err(:final failure):
+        return Err(failure);
+      case Ok(value: EncodedBody(:final contentEncoding?)):
+        return Err(InvalidRequestFailure('The body has the content encoding "$contentEncoding" already.'));
+      case Ok(value: EncodedBody(:final stream?, :final contentType)):
+        return Ok(
+          EncodedBody.stream(
+            gzipEncodeStream(stream, level: level),
+            contentType: contentType,
+            contentEncoding: 'gzip',
+          ),
+        );
+      case Ok(value: EncodedBody(:final bytes, :final contentType)):
+        return gzipEncode(bytes ?? const [], level: level).map(
+          (compressed) => EncodedBody.bytes(compressed, contentType: contentType, contentEncoding: 'gzip'),
+        );
+    }
+  }
+
+  @override
+  String toString() => '<gzip> $body';
 }
 
 /// One part of a [MultipartBody].

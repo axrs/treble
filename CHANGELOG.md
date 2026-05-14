@@ -22,6 +22,9 @@
   A wire cannot send it again, so it is not `repeatable`.
 - Internal: Add a gzip codec that uses `dart:io`. On a platform without
   `dart:io`, each operation gives a failure.
+- Add `GzipBody`, which compresses a different body with gzip and keeps
+  its content type. Only a platform with `dart:io` can compress data.
+- Internal: Test `GzipBody`.
 
 ## 0.0.2
 
