@@ -20,6 +20,8 @@
 - Internal: Test `MultipartBody`.
 - Add `StreamBody`, which sends a stream of bytes with an optional length.
   A wire cannot send it again, so it is not `repeatable`.
+- Internal: Add a gzip codec that uses `dart:io`. On a platform without
+  `dart:io`, each operation gives a failure.
 
 ## 0.0.2
 
