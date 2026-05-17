@@ -9,4 +9,5 @@ export 'src/core/request_body.dart';
 export 'src/core/response.dart' hide adoptResponse, charsetOf, decodeText, frozenBytes;
 export 'src/core/result.dart';
 export 'src/core/status.dart';
+export 'src/core/streamed_response.dart';
 export 'src/core/uri_ext.dart';

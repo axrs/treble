@@ -25,6 +25,10 @@
 - Add `GzipBody`, which compresses a different body with gzip and keeps
   its content type. Only a platform with `dart:io` can compress data.
 - Internal: Test `GzipBody`.
+- Add `StreamedResponse`, a response with a body that arrives as a stream.
+  `read`, `pipe`, and `discard` return a `Result`. `assertStatus` and
+  `assertSuccess` discard the body of a wrong status.
+- Internal: Test `StreamedResponse`.
 
 ## 0.0.2
 
