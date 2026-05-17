@@ -1,34 +1,28 @@
 ## Unreleased
 
+## 0.0.3
+
 - Add `RequestBody`, the open base class of the body of a request, and
   `EncodedBody`, the bytes or the stream that a wire sends, with a content
   type, a content encoding, and a length.
 - Add `EmptyBody`, `TextBody` with UTF-8 text, and `BytesBody`, which keeps
   a copy of its bytes that cannot change.
-- Internal: Test `BytesBody`.
 - Add `JsonBody`, which encodes a value as JSON. It keeps a copy of each
   `Map` and `List` that cannot change. A value that JSON cannot encode
   gives an `InvalidRequestFailure`.
-- Internal: Test `JsonBody`.
 - Add `FormBody`, which encodes fields as
   `application/x-www-form-urlencoded`. `param` gives a copy with one more
   value.
-- Internal: Test `FormBody`.
 - Add `MultipartBody`, which encodes `FieldPart` and `FilePart` parts as
   `multipart/form-data` with a new random boundary each time. A `FilePart`
   with a media type that is not valid gives an `InvalidRequestFailure`.
-- Internal: Test `MultipartBody`.
 - Add `StreamBody`, which sends a stream of bytes with an optional length.
   A wire cannot send it again, so it is not `repeatable`.
-- Internal: Add a gzip codec that uses `dart:io`. On a platform without
-  `dart:io`, each operation gives a failure.
 - Add `GzipBody`, which compresses a different body with gzip and keeps
   its content type. Only a platform with `dart:io` can compress data.
-- Internal: Test `GzipBody`.
 - Add `StreamedResponse`, a response with a body that arrives as a stream.
   `read`, `pipe`, and `discard` return a `Result`. `assertStatus` and
   `assertSuccess` discard the body of a wrong status.
-- Internal: Test `StreamedResponse`.
 
 ## 0.0.2
 
