@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Add `Request`, an immutable request with a URI, a method, headers, a
+  body, a cancel token, and a wire. `through` adds a wire, `validate`
+  checks the request, and `fetch` sends it and does not throw.
+- Add `Wire`, the interface of a channel that sends a `Request`, and
+  `WireDecorator`, a function that wraps a wire in a new wire.
+
 ## 0.0.3
 
 - Add `RequestBody`, the open base class of the body of a request, and
