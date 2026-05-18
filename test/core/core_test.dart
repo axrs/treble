@@ -1,7 +1,29 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+
+final class _TagWire implements Wire {
+  const _TagWire(this.origin, this.tag, this.log);
+
+  final Wire origin;
+  final String tag;
+  final List<String> log;
+
+  @override
+  Future<Result<Response>> send(Request request) {
+    log.add(tag);
+    return origin.send(request);
+  }
+}
+
+final class _ThrowingWire implements Wire {
+  const _ThrowingWire();
+
+  @override
+  Future<Result<Response>> send(Request request) => throw StateError('broken');
+}
 
 void main() {
   group('Result', () {
@@ -555,4 +577,76 @@ void main() {
     });
   });
 
+  group('Request', () {
+    final uri = Uri.parse('http://localhost/');
+
+    test('copyWith returns a new instance and keeps the original', () {
+      final request = Request(uri: uri, wire: const FakeWire());
+      final copy = request.copyWith(
+        method: HttpMethod.post,
+        headers: request.headers.add('Accept', '*/*'),
+        body: const TextBody('hi'),
+      );
+      expect(request.method, HttpMethod.get);
+      expect(request.headers.isEmpty, isTrue);
+      expect(request.body, isA<EmptyBody>());
+      expect(copy.method, HttpMethod.post);
+      expect(copy.headers.first('accept'), '*/*');
+      expect(copy.uri, uri);
+    });
+
+    test('copyWith sets, keeps, and removes the cancel token', () {
+      final token = CancelToken();
+      final request = Request(uri: uri, wire: const FakeWire()).copyWith(cancelToken: () => token);
+      expect(request.cancelToken, same(token));
+      expect(request.copyWith(method: HttpMethod.put).cancelToken, same(token));
+      expect(request.copyWith(cancelToken: () => null).cancelToken, isNull);
+    });
+
+    test('fetch returns the response of the wire', () async {
+      final result = await Request(
+        uri: uri,
+        wire: FakeWire(
+          response: DefaultResponse.text(status: 201, body: 'done'),
+        ),
+      ).fetch();
+      expect(result.valueOrNull?.status, 201);
+      expect(result.valueOrNull?.text.valueOrNull, 'done');
+    });
+
+    test('the last wire that is added runs first', () async {
+      final log = <String>[];
+      final request = Request(
+        uri: uri,
+        wire: const FakeWire(),
+      ).through((origin) => _TagWire(origin, 'first', log)).through((origin) => _TagWire(origin, 'second', log));
+      expect(request.decorators, hasLength(2));
+      await request.fetch();
+      expect(log, ['second', 'first']);
+    });
+
+    test('through keeps the original', () {
+      final request = Request(uri: uri, wire: const FakeWire());
+      request.through((origin) => origin);
+      expect(request.decorators, isEmpty);
+    });
+
+    test('fetch does not throw when a wire throws', () async {
+      final result = await Request(
+        uri: uri,
+        wire: const _ThrowingWire(),
+      ).fetch();
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+    });
+
+    test('a cancelled token gives a CancelledFailure', () async {
+      final token = CancelToken()..cancel();
+      final result = await Request(
+        uri: uri,
+        wire: const FakeWire(),
+        cancelToken: token,
+      ).fetch();
+      expect(result.failureOrNull, isA<CancelledFailure>());
+    });
+  });
 }

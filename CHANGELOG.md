@@ -5,6 +5,9 @@
   checks the request, and `fetch` sends it and does not throw.
 - Add `Wire`, the interface of a channel that sends a `Request`, and
   `WireDecorator`, a function that wraps a wire in a new wire.
+- Add `FakeWire` in `mock.dart`, a wire that gives a fixed response, or
+  the result of a handler, with no network.
+- Internal: Test `Request` with `FakeWire`.
 
 ## 0.0.3
 
