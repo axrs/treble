@@ -9,6 +9,36 @@ import 'streamed_response.dart';
 import 'uri_ext.dart';
 import 'wire.dart';
 
+/// The time limits of a request.
+final class Timeouts {
+  /// Creates time limits. A `null` value means no limit.
+  const Timeouts({this.connect, this.read});
+
+  /// The maximum time to open a connection, or `null`.
+  ///
+  /// A transport applies this limit only if its client supports a limit for
+  /// each request. For example, `DioWire` applies it, but `HttpWire` does
+  /// not. For `HttpWire`, set the limit on the client.
+  final Duration? connect;
+
+  /// The maximum time to receive the full response, or `null`.
+  final Duration? read;
+
+  /// Returns a copy with the given limits replaced.
+  ///
+  /// Each argument is a function that returns the new limit. The function can
+  /// return `null` to remove the limit. An argument that you do not supply
+  /// keeps the current limit.
+  ///
+  /// ```dart
+  /// final noRead = timeouts.copyWith(read: () => null);
+  /// ```
+  Timeouts copyWith({Duration? Function()? connect, Duration? Function()? read}) => Timeouts(
+    connect: connect == null ? this.connect : connect(),
+    read: read == null ? this.read : read(),
+  );
+}
+
 /// An immutable HTTP request.
 ///
 /// The [wire] is the transport that sends the request on the network. For
@@ -31,6 +61,7 @@ final class Request {
     this.method = HttpMethod.get,
     this.headers = const Headers.empty(),
     this.body = const EmptyBody(),
+    this.timeouts = const Timeouts(),
     required this.wire,
     List<WireDecorator> decorators = const [],
     this.cancelToken,
@@ -48,6 +79,9 @@ final class Request {
 
   /// The body to send.
   final RequestBody body;
+
+  /// The time limits.
+  final Timeouts timeouts;
 
   /// The base wire that sends the request.
   final Wire wire;
@@ -90,6 +124,7 @@ final class Request {
     HttpMethod? method,
     Headers? headers,
     RequestBody? body,
+    Timeouts? timeouts,
     Wire? wire,
     List<WireDecorator>? decorators,
     CancelToken? Function()? cancelToken,
@@ -99,6 +134,7 @@ final class Request {
     method: method ?? this.method,
     headers: headers ?? this.headers,
     body: body ?? this.body,
+    timeouts: timeouts ?? this.timeouts,
     wire: wire ?? this.wire,
     decorators: decorators ?? this.decorators,
     cancelToken: cancelToken == null ? this.cancelToken : cancelToken(),

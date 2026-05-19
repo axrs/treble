@@ -586,12 +586,14 @@ void main() {
         method: HttpMethod.post,
         headers: request.headers.add('Accept', '*/*'),
         body: const TextBody('hi'),
+        timeouts: const Timeouts(read: Duration(seconds: 1)),
       );
       expect(request.method, HttpMethod.get);
       expect(request.headers.isEmpty, isTrue);
       expect(request.body, isA<EmptyBody>());
       expect(copy.method, HttpMethod.post);
       expect(copy.headers.first('accept'), '*/*');
+      expect(copy.timeouts.read, const Duration(seconds: 1));
       expect(copy.uri, uri);
     });
 
@@ -601,6 +603,18 @@ void main() {
       expect(request.cancelToken, same(token));
       expect(request.copyWith(method: HttpMethod.put).cancelToken, same(token));
       expect(request.copyWith(cancelToken: () => null).cancelToken, isNull);
+    });
+
+    test('Timeouts.copyWith sets, keeps, and removes each limit', () {
+      const second = Duration(seconds: 1);
+      const timeouts = Timeouts(connect: second, read: second);
+      final noRead = timeouts.copyWith(read: () => null);
+      expect(noRead.read, isNull);
+      expect(noRead.connect, second);
+      final longer = timeouts.copyWith(connect: () => const Duration(seconds: 5));
+      expect(longer.connect, const Duration(seconds: 5));
+      expect(longer.read, second);
+      expect(timeouts.copyWith().connect, second);
     });
 
     test('fetch returns the response of the wire', () async {

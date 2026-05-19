@@ -12,6 +12,9 @@
   `Request.stream`, which gives the reply when its headers arrive. A wire
   that is not a `StreamWire` reads the full body first.
 - Internal: Test `Request.stream`.
+- Add `Timeouts` with a `connect` limit and a `read` limit for the full
+  response, and `Request.timeouts`.
+- Internal: Test `Timeouts`.
 
 ## 0.0.3
 
