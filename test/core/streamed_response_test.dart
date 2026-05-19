@@ -1,9 +1,60 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
 
+/// A transport that streams [chunks] with a [gap] between them.
+///
+/// It obeys the cancel token of the request.
+final class _ChunkWire implements StreamWire {
+  _ChunkWire(this.chunks, {this.gap = Duration.zero});
+
+  final List<String> chunks;
+  final Duration gap;
+  var calls = 0;
+  var cancelled = 0;
+
+  @override
+  Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async {
+    calls++;
+    final token = request.cancelToken;
+    final out = StreamController<List<int>>();
+    var stopped = false;
+    out.onCancel = () {
+      stopped = true;
+      cancelled++;
+    };
+    unawaited(
+      token?.whenCancelled.then((_) {
+        if (stopped) return;
+        stopped = true;
+        out.addError(const CancelledFailure());
+        unawaited(out.close());
+      }),
+    );
+    unawaited(() async {
+      for (final chunk in chunks) {
+        await Future<void>.delayed(gap);
+        if (stopped) return;
+        out.add(utf8.encode(chunk));
+      }
+      if (!stopped) {
+        stopped = true;
+        await out.close();
+      }
+    }());
+    return Ok(StreamedResponse(status: 200, reason: 'OK', body: out.stream));
+  }
+}
+
 void main() {
+  final base = Uri.parse('https://api.test');
+
   group('StreamedResponse', () {
     test('of streams the body of a response', () async {
       final reply = StreamedResponse.of(DefaultResponse.text(status: 201, body: 'hi', reason: 'Created'));
@@ -120,6 +171,36 @@ void main() {
       expect(reply.head.bytes, isEmpty);
     });
   });
+
+  group('Request.stream', () {
+    test('a wire that cannot stream gives the full body as a stream', () async {
+      final result = await Request(
+        uri: base,
+        wire: FakeWire(response: DefaultResponse.text(status: 200, body: 'full')),
+      ).stream();
+      expect((await result.valueOrNull!.read()).valueOrNull?.text.valueOrNull, 'full');
+    });
+
+    test('a stream wire gives each chunk as it arrives', () async {
+      final wire = _ChunkWire(['a', 'b', 'c'], gap: const Duration(milliseconds: 10));
+      final reply = (await Request(uri: base, wire: wire).stream()).valueOrNull!;
+      final chunks = await reply.body.map(utf8.decode).toList();
+      expect(chunks, ['a', 'b', 'c']);
+    });
+
+    test('a wire that throws gives an UnexpectedFailure', () async {
+      final result = await Request(uri: base, wire: const _ThrowingWire()).stream();
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+    });
+  });
+}
+
+final class _ThrowingWire implements Wire {
+  const _ThrowingWire();
+
+  @override
+  Future<Result<Response>> send(Request request) => throw StateError('broken');
 }
 
 final class _ListSink implements StreamConsumer<List<int>> {
@@ -132,3 +213,4 @@ final class _ListSink implements StreamConsumer<List<int>> {
   @override
   Future<void> close() async => closed = true;
 }
+

@@ -8,6 +8,10 @@
 - Add `FakeWire` in `mock.dart`, a wire that gives a fixed response, or
   the result of a handler, with no network.
 - Internal: Test `Request` with `FakeWire`.
+- Add `StreamWire`, a wire that also gives the body as a stream, and
+  `Request.stream`, which gives the reply when its headers arrive. A wire
+  that is not a `StreamWire` reads the full body first.
+- Internal: Test `Request.stream`.
 
 ## 0.0.3
 

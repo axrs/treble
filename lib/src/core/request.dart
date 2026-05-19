@@ -5,6 +5,7 @@ import 'http_method.dart';
 import 'request_body.dart';
 import 'response.dart';
 import 'result.dart';
+import 'streamed_response.dart';
 import 'uri_ext.dart';
 import 'wire.dart';
 
@@ -156,6 +157,21 @@ final class Request {
   Future<Result<Response>> fetch() async {
     try {
       return await _chain().send(this);
+    } on Object catch (error) {
+      return Err(UnexpectedFailure('A wire threw an error.', cause: error));
+    }
+  }
+
+  /// Sends the request through all wires, and returns the reply when its
+  /// headers arrive.
+  ///
+  /// The body of the reply is a stream. Read it fully, or discard it, to
+  /// release the connection. A wire that does not implement [StreamWire],
+  /// for example a caching wire, reads the full body first. This method
+  /// does not throw.
+  Future<Result<StreamedResponse>> stream() async {
+    try {
+      return await _chain().streamOrSend(this);
     } on Object catch (error) {
       return Err(UnexpectedFailure('A wire threw an error.', cause: error));
     }
