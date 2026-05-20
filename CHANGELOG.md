@@ -15,6 +15,10 @@
 - Add `Timeouts` with a `connect` limit and a `read` limit for the full
   response, and `Request.timeouts`.
 - Internal: Test `Timeouts`.
+- Add `Api`, which makes requests from a base address, common headers,
+  time limits, and wires. `get`, `post`, `put`, `patch`, `delete`, `send`,
+  and `stream` send a request to a path with a query.
+- Internal: Test `Api`.
 
 ## 0.0.3
 

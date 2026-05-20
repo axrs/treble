@@ -293,6 +293,7 @@ void main() {
       expect(users.appendPath('.;x/a').toString(), 'https://x.test/v1/users/a');
       expect(users.appendPath('a/..;/b').toString(), 'https://x.test/v1/users/b');
       expect(users.appendPath('a%2F..;%2Fadmin').toString(), 'https://x.test/v1/users/a%2Fadmin');
+      expect(Api(base: users, wire: const FakeWire()).request('..;/..;/admin').uri.path, '/v1/users/admin');
     });
 
     test('keeps a dot next to a percent escape', () {
