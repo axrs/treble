@@ -19,6 +19,8 @@
   time limits, and wires. `get`, `post`, `put`, `patch`, `delete`, `send`,
   and `stream` send a request to a path with a query.
 - Internal: Test `Api`.
+- Internal: Describe requests, results, cancellation, and `FakeWire` in the
+  README.
 
 ## 0.0.3
 
