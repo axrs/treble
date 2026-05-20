@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.0.4
+
 - Add `Request`, an immutable request with a URI, a method, headers, a
   body, a cancel token, and a wire. `through` adds a wire, `validate`
   checks the request, and `fetch` sends it and does not throw.
@@ -7,20 +9,14 @@
   `WireDecorator`, a function that wraps a wire in a new wire.
 - Add `FakeWire` in `mock.dart`, a wire that gives a fixed response, or
   the result of a handler, with no network.
-- Internal: Test `Request` with `FakeWire`.
 - Add `StreamWire`, a wire that also gives the body as a stream, and
   `Request.stream`, which gives the reply when its headers arrive. A wire
   that is not a `StreamWire` reads the full body first.
-- Internal: Test `Request.stream`.
 - Add `Timeouts` with a `connect` limit and a `read` limit for the full
   response, and `Request.timeouts`.
-- Internal: Test `Timeouts`.
 - Add `Api`, which makes requests from a base address, common headers,
   time limits, and wires. `get`, `post`, `put`, `patch`, `delete`, `send`,
   and `stream` send a request to a path with a query.
-- Internal: Test `Api`.
-- Internal: Describe requests, results, cancellation, and `FakeWire` in the
-  README.
 
 ## 0.0.3
 
