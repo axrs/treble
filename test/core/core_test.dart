@@ -545,8 +545,10 @@ void main() {
     test('a response keeps its bytes after a change to the source', () {
       final bytes = [1, 2];
       final response = DefaultResponse(status: 200, bytes: bytes);
+      final answer = MkAnswer(body: bytes);
       bytes[0] = 9;
       expect(response.bytes, [1, 2]);
+      expect(answer.body, [1, 2]);
       expect(response.copyWith(bytes: bytes).bytes, [9, 2]);
       bytes[1] = 9;
       expect(response.copyWith(bytes: bytes).bytes, [9, 9]);
@@ -556,6 +558,8 @@ void main() {
       expect(() => DefaultResponse(status: 200, bytes: [1]).bytes[0] = 2, throwsUnsupportedError);
       expect(() => DefaultResponse.text(status: 200, body: 'a').bytes.add(1), throwsUnsupportedError);
       expect(() => DefaultResponse(status: 200).copyWith(bytes: [1]).bytes[0] = 2, throwsUnsupportedError);
+      expect(() => MkAnswer(body: [1]).body[0] = 2, throwsUnsupportedError);
+      expect(() => MkAnswer.text(200, 'a').body.add(1), throwsUnsupportedError);
     });
 
     test('copyWith keeps the original', () {

@@ -1,6 +1,10 @@
 ## Unreleased
 
 - Internal: Add the `matcher` dependency for the mock conditions.
+- Add `MkAnswer` in `mock.dart`, an immutable answer of a mock with a
+  status, a reason, headers, and a body. `text` and `json` make an answer
+  from text or a JSON value.
+- Internal: Test that the body of `MkAnswer` cannot change.
 
 ## 0.0.4
 
