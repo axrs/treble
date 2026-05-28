@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Internal: Add the `matcher` dependency for the mock conditions.
+
 ## 0.0.4
 
 - Add `Request`, an immutable request with a URI, a method, headers, a
