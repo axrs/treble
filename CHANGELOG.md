@@ -8,6 +8,8 @@
 - Add `MkQuery` in `mock.dart`, an immutable record of a request that a
   mock received, with its method, URI, headers, and body.
 - Internal: Test that the body of `MkQuery` cannot change.
+- Add `MkAnswers` and `MkContainer`, the interfaces of a mock that gives
+  prepared answers and records the requests, and `UnusedAnswersFailure`.
 
 ## 0.0.4
 
