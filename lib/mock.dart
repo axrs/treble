@@ -4,4 +4,5 @@
 library;
 
 export 'src/mock/mk_answer.dart';
+export 'src/mock/mk_query.dart' hide decodeContent;
 export 'src/transport/fake_wire.dart';

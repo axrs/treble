@@ -5,6 +5,9 @@
   status, a reason, headers, and a body. `text` and `json` make an answer
   from text or a JSON value.
 - Internal: Test that the body of `MkAnswer` cannot change.
+- Add `MkQuery` in `mock.dart`, an immutable record of a request that a
+  mock received, with its method, URI, headers, and body.
+- Internal: Test that the body of `MkQuery` cannot change.
 
 ## 0.0.4
 
