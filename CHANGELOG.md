@@ -10,6 +10,8 @@
 - Internal: Test that the body of `MkQuery` cannot change.
 - Add `MkAnswers` and `MkContainer`, the interfaces of a mock that gives
   prepared answers and records the requests, and `UnusedAnswersFailure`.
+- Internal: Add `MkQueue`, the shared list of answers and queries of each
+  mock.
 
 ## 0.0.4
 
