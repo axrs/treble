@@ -12,6 +12,10 @@
   prepared answers and records the requests, and `UnusedAnswersFailure`.
 - Internal: Add `MkQueue`, the shared list of answers and queries of each
   mock.
+- Add the mock matchers: `hasMethod`, `hasPath`, `hasRoute`, `hasQuery`,
+  `hasHeader`, `hasBody`, `hasBodyBytes`, `hasJson`, `answerHasBody`,
+  `answerHasHeader`, and `allAnswersUsed`.
+- Internal: Test `hasJson` and `hasRoute`.
 
 ## 0.0.4
 
