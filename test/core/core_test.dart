@@ -326,6 +326,12 @@ void main() {
       expect(users.appendPath('a;b').toString(), 'https://x.test/v1/users/a;b');
     });
 
+    test('Api.request sends an encoded id as it is', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Api(base: Uri.parse('https://x.test/v1'), wire: mock).get('files/${Uri.encodeComponent('report;v=2')}');
+      expect(mock.take().valueOrNull?.uri.toString(), 'https://x.test/v1/files/report%3Bv%3D2');
+    });
+
     test('keeps the text of the base path', () {
       expect(
         Uri.parse('https://x.test/a%3Bb/c%2Bd//g').appendPath('h').toString(),
@@ -567,6 +573,15 @@ void main() {
         throwsUnsupportedError,
       );
       expect(() => const FakeWire().response.bytes.add(1), throwsUnsupportedError);
+    });
+
+    test('the bytes from read and from MkWire cannot change', () async {
+      final read = await StreamedResponse(status: 200, body: Stream.value([1, 2])).read();
+      expect(() => read.valueOrNull!.bytes[0] = 9, throwsUnsupportedError);
+      final mock = MkWire()..next(MkAnswer.text(200, 'ok'));
+      final fetched = await Request(uri: Uri.parse('https://api.test'), wire: mock).fetch();
+      expect(() => fetched.valueOrNull!.bytes[0] = 9, throwsUnsupportedError);
+      expect(() => mock.take().valueOrNull!.body.add(1), throwsUnsupportedError);
     });
 
     test('copyWith keeps the original', () {

@@ -16,6 +16,11 @@
   `hasHeader`, `hasBody`, `hasBodyBytes`, `hasJson`, `answerHasBody`,
   `answerHasHeader`, and `allAnswersUsed`.
 - Internal: Test `hasJson` and `hasRoute`.
+- Add `MkWire`, a transport for unit tests that gives prepared answers and
+  records the requests with no network. It decompresses a gzip answer, as a
+  client does. `describe`, `debugPrint`, `verboseLog`, and `verifyAllUsed`
+  show the state of a scenario.
+- Internal: Test `MkWire` and `FakeWire.handler`.
 
 ## 0.0.4
 

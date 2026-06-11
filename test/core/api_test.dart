@@ -41,6 +41,12 @@ void main() {
       expect(short.timeouts.read, const Duration(seconds: 1));
     });
 
+    test('Api.request removes a fragment of the base address', () {
+      final api = Api(base: Uri.parse('https://x.test/v1#frag'), wire: MkWire());
+      expect(api.request('users').uri.toString(), 'https://x.test/v1/users');
+      expect(api.request('users', query: {'a': 1}).uri.toString(), 'https://x.test/v1/users?a=1');
+    });
+
     test('Api keeps an encoded character of the base path', () {
       final api = Api(base: Uri.parse('https://x.test/b%2Bc'), wire: const FakeWire());
       expect(api.request('items?page=2').uri.toString(), 'https://x.test/b%2Bc/items?page=2');
