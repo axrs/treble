@@ -1,28 +1,21 @@
 ## Unreleased
 
-- Internal: Add the `matcher` dependency for the mock conditions.
+## 0.0.5
+
 - Add `MkAnswer` in `mock.dart`, an immutable answer of a mock with a
   status, a reason, headers, and a body. `text` and `json` make an answer
   from text or a JSON value.
-- Internal: Test that the body of `MkAnswer` cannot change.
 - Add `MkQuery` in `mock.dart`, an immutable record of a request that a
   mock received, with its method, URI, headers, and body.
-- Internal: Test that the body of `MkQuery` cannot change.
 - Add `MkAnswers` and `MkContainer`, the interfaces of a mock that gives
   prepared answers and records the requests, and `UnusedAnswersFailure`.
-- Internal: Add `MkQueue`, the shared list of answers and queries of each
-  mock.
 - Add the mock matchers: `hasMethod`, `hasPath`, `hasRoute`, `hasQuery`,
   `hasHeader`, `hasBody`, `hasBodyBytes`, `hasJson`, `answerHasBody`,
   `answerHasHeader`, and `allAnswersUsed`.
-- Internal: Test `hasJson` and `hasRoute`.
 - Add `MkWire`, a transport for unit tests that gives prepared answers and
   records the requests with no network. It decompresses a gzip answer, as a
   client does. `describe`, `debugPrint`, `verboseLog`, and `verifyAllUsed`
   show the state of a scenario.
-- Internal: Test `MkWire` and `FakeWire.handler`.
-- Internal: Describe `MkWire`, the scenario report, and the verbose log in
-  the README.
 
 ## 0.0.4
 
