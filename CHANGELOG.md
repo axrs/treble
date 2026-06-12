@@ -21,6 +21,8 @@
   client does. `describe`, `debugPrint`, `verboseLog`, and `verifyAllUsed`
   show the state of a scenario.
 - Internal: Test `MkWire` and `FakeWire.handler`.
+- Internal: Describe `MkWire`, the scenario report, and the verbose log in
+  the README.
 
 ## 0.0.4
 
