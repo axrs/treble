@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add `ResponseView`, the base class of a `Response` that reads its data
+  from a different response and adds methods that check or decode it.
+
 ## 0.0.5
 
 - Add `MkAnswer` in `mock.dart`, an immutable answer of a mock with a
