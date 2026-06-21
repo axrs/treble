@@ -6,6 +6,10 @@
   body. A wrong status gives a `StatusFailure`. `dispatch` selects a
   handler for the status or the status class.
 - Internal: Test `RestResponse`.
+- Add `JsonResponse`, a view that decodes the body as JSON. `decode`
+  changes the value with a decoder, and `assertJson` checks that a path
+  exists.
+- Internal: Test `JsonResponse.decode`.
 
 ## 0.0.5
 

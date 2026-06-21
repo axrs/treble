@@ -82,4 +82,19 @@ void main() {
       expect(result.failureOrNull, isA<DecodeFailure>());
     });
   });
+
+  group('JsonResponse', () {
+    test('decode changes the JSON value with a decoder', () {
+      final json = JsonResponse(DefaultResponse.text(status: 200, body: '{"id": 7}'));
+      Result<int> id(Object? value) => switch (value) {
+        {'id': final int id} => Ok(id),
+        _ => const Err(DecodeFailure('no id')),
+      };
+      expect(json.decode(id).valueOrNull, 7);
+      final other = JsonResponse(DefaultResponse.text(status: 200, body: '{"name": "x"}'));
+      expect(other.decode(id).failureOrNull?.message, 'no id');
+      final broken = JsonResponse(DefaultResponse.text(status: 200, body: '{'));
+      expect(broken.decode(id).failureOrNull, isA<DecodeFailure>());
+    });
+  });
 }
