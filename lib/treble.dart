@@ -15,3 +15,4 @@ export 'src/core/streamed_response.dart';
 export 'src/core/uri_ext.dart';
 export 'src/core/wire.dart';
 export 'src/response/response_view.dart';
+export 'src/response/rest_response.dart';

@@ -2,6 +2,10 @@
 
 - Add `ResponseView`, the base class of a `Response` that reads its data
   from a different response and adds methods that check or decode it.
+- Add `RestResponse`, a view that checks the status, the headers, and the
+  body. A wrong status gives a `StatusFailure`. `dispatch` selects a
+  handler for the status or the status class.
+- Internal: Test `RestResponse`.
 
 ## 0.0.5
 
