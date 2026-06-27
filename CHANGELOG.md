@@ -11,6 +11,9 @@
   exists.
 - Internal: Test `JsonResponse.decode`.
 - Internal: Add the `xml` dependency for the XML view.
+- Add `XmlResponse`, a view that decodes the body as XML and runs XPath
+  queries. Without a charset in the header, it uses the encoding of the XML
+  declaration.
 
 ## 0.0.5
 
