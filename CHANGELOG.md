@@ -10,6 +10,7 @@
   changes the value with a decoder, and `assertJson` checks that a path
   exists.
 - Internal: Test `JsonResponse.decode`.
+- Internal: Add the `xml` dependency for the XML view.
 
 ## 0.0.5
 
