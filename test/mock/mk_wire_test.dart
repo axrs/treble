@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:test/test.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
@@ -24,7 +22,7 @@ void main() {
       expect(response.status, 201);
       expect(response.reason, 'Created');
       expect(response.headers.first('content-type'), 'application/json');
-      expect(jsonDecode(response.text.valueOrNull!), {'id': 7});
+      expect(response.json.json().valueOrNull, {'id': 7});
       final query = mock.take().valueOrNull!;
       expect(
         query,

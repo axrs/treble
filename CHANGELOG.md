@@ -16,6 +16,9 @@
   declaration.
 - Add `WebLinkingResponse`, a view that reads the links of the `Link`
   headers into a map by relation type, and `WebLink`.
+- Add `ResponseViews`, an extension that gives the views of a response:
+  `rest`, `json`, `xml`, and `webLinking`.
+- Internal: Test the JSON, XML, and web linking views.
 
 ## 0.0.5
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:treble/treble.dart';
 
@@ -95,6 +97,71 @@ void main() {
       expect(other.decode(id).failureOrNull?.message, 'no id');
       final broken = JsonResponse(DefaultResponse.text(status: 200, body: '{'));
       expect(broken.decode(id).failureOrNull, isA<DecodeFailure>());
+    });
+
+    test('assertJson accepts only plain decimal list indexes', () {
+      final reply = DefaultResponse.text(
+        status: 200,
+        body: '{"a":[10,20]}',
+        headers: Headers.of({'Content-Type': 'application/json'}),
+      );
+      expect(reply.json.assertJson('a.0').isOk, isTrue);
+      expect(reply.json.assertJson('a.1').isOk, isTrue);
+      for (final bad in ['a.01', 'a.-0', 'a.+1', 'a. 1', 'a.1 ']) {
+        expect(reply.json.assertJson(bad).failureOrNull, isA<AssertionFailure>(), reason: bad);
+      }
+    });
+  });
+
+  group('XmlResponse', () {
+    Response reply(List<int> bytes, {String type = 'application/xml'}) =>
+        DefaultResponse(status: 200, headers: Headers.of({'Content-Type': type}), bytes: bytes);
+
+    test('uses the encoding of the XML declaration if the header has no charset', () {
+      final bytes = latin1.encode('<?xml version="1.0" encoding="ISO-8859-1"?><a>café</a>');
+      expect(reply(bytes).xml.xpath('/a').valueOrNull, ['café']);
+    });
+
+    test('accepts single quotes and a byte order mark', () {
+      final bytes = [0xef, 0xbb, 0xbf, ...utf8.encode("<?xml version='1.0' encoding='UTF-8'?><a>é</a>")];
+      expect(reply(bytes).xml.xpath('/a').valueOrNull, ['é']);
+    });
+
+    test('the charset of the header wins over the declaration', () {
+      final bytes = utf8.encode('<?xml version="1.0" encoding="ISO-8859-1"?><a>café</a>');
+      expect(reply(bytes, type: 'application/xml; charset=utf-8').xml.xpath('/a').valueOrNull, ['café']);
+    });
+
+    test('with no declaration and no charset, the body is UTF-8', () {
+      expect(reply(utf8.encode('<a>café</a>')).xml.xpath('/a').valueOrNull, ['café']);
+      expect(reply(latin1.encode('<a>café</a>')).xml.xml().failureOrNull, isA<DecodeFailure>());
+    });
+  });
+
+  group('WebLinkingResponse', () {
+    test('has no links without a Link header', () {
+      final response = DefaultResponse(status: 200);
+      expect(response.webLinking.links, isEmpty);
+    });
+
+    Map<String, WebLink> linksOf(String header) =>
+        DefaultResponse(status: 200, headers: Headers.of({'Link': header})).webLinking.links;
+
+    test('a tab is white space around a parameter', () {
+      final found = linksOf('<https://a.test/1>;\trel=\t"next",\t<https://a.test/2>;\ttitle\t=\t"x";\trel=prev');
+      expect(found.keys, unorderedEquals(['next', 'prev']));
+      expect(found['prev']?.params['title'], 'x');
+    });
+
+    test('a quoted value with no end removes only its link', () {
+      final found = linksOf('<https://a.test/1>; rel=next; title="oops, <https://a.test/2>; rel=prev');
+      expect(found.keys, ['prev']);
+      expect(found['prev']?.uri, Uri.parse('https://a.test/2'));
+    });
+
+    test('a quoted value with no end in the last link keeps the earlier links', () {
+      final found = linksOf('<https://a.test/1>; rel="next", <https://a.test/2>; rel="prev');
+      expect(found.keys, ['next']);
     });
   });
 }
