@@ -14,6 +14,8 @@
 - Add `XmlResponse`, a view that decodes the body as XML and runs XPath
   queries. Without a charset in the header, it uses the encoding of the XML
   declaration.
+- Add `WebLinkingResponse`, a view that reads the links of the `Link`
+  headers into a map by relation type, and `WebLink`.
 
 ## 0.0.5
 
