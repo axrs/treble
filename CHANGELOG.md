@@ -1,16 +1,15 @@
 ## Unreleased
 
+## 0.0.6
+
 - Add `ResponseView`, the base class of a `Response` that reads its data
   from a different response and adds methods that check or decode it.
 - Add `RestResponse`, a view that checks the status, the headers, and the
   body. A wrong status gives a `StatusFailure`. `dispatch` selects a
   handler for the status or the status class.
-- Internal: Test `RestResponse`.
 - Add `JsonResponse`, a view that decodes the body as JSON. `decode`
   changes the value with a decoder, and `assertJson` checks that a path
   exists.
-- Internal: Test `JsonResponse.decode`.
-- Internal: Add the `xml` dependency for the XML view.
 - Add `XmlResponse`, a view that decodes the body as XML and runs XPath
   queries. Without a charset in the header, it uses the encoding of the XML
   declaration.
@@ -18,7 +17,6 @@
   headers into a map by relation type, and `WebLink`.
 - Add `ResponseViews`, an extension that gives the views of a response:
   `rest`, `json`, `xml`, and `webLinking`.
-- Internal: Test the JSON, XML, and web linking views.
 
 ## 0.0.5
 
