@@ -5,3 +5,5 @@
 library;
 
 export 'package:treble/treble.dart';
+
+export 'src/abortable_client.dart' hide trustAbortable;
