@@ -1,0 +1,72 @@
+import 'package:http/http.dart' as http;
+import 'package:treble/treble.dart';
+
+/// Changes [request] into a `package:http` request that an abort can stop.
+///
+/// The [abortTrigger] aborts the request when it completes. Returns an
+/// [InvalidRequestFailure] if this function cannot encode the request data.
+Result<http.BaseRequest> encodeRequest(
+  Request request, {
+  Future<void>? abortTrigger,
+  bool followRedirects = false,
+}) {
+  try {
+    if (request.validate() case Err(:final failure)) return Err(failure);
+    final http.BaseRequest encoded;
+    switch (request.body.encode()) {
+      case Ok(:final value):
+        encoded = _build(request, value, abortTrigger);
+      case Err(:final failure):
+        return Err(failure);
+    }
+    encoded.followRedirects = followRedirects;
+    request.headers.toMap().forEach((name, values) {
+      encoded.headers[name] = values.join(name == 'cookie' ? '; ' : ', ');
+    });
+    return Ok(encoded);
+  } on Object catch (error) {
+    return Err(
+      InvalidRequestFailure('The request cannot be encoded.', cause: error),
+    );
+  }
+}
+
+http.BaseRequest _build(
+  Request request,
+  EncodedBody body,
+  Future<void>? trigger,
+) {
+  final method = request.method.value;
+  final uri = request.uri;
+  final stream = body.stream;
+  final http.BaseRequest encoded;
+  if (stream != null) {
+    encoded = _StreamRequest(method, uri, stream, trigger)
+      ..contentLength = body.length;
+  } else {
+    final buffered = http.AbortableRequest(method, uri, abortTrigger: trigger);
+    final bytes = body.bytes;
+    if (bytes != null && bytes.isNotEmpty) buffered.bodyBytes = bytes;
+    encoded = buffered;
+  }
+  final type = body.contentType;
+  if (type != null) encoded.headers['content-type'] = type;
+  final encoding = body.contentEncoding;
+  if (encoding != null) encoded.headers['content-encoding'] = encoding;
+  return encoded;
+}
+
+final class _StreamRequest extends http.BaseRequest with http.Abortable {
+  _StreamRequest(super.method, super.url, this._stream, this.abortTrigger);
+
+  final Stream<List<int>> _stream;
+
+  @override
+  final Future<void>? abortTrigger;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_stream);
+  }
+}
