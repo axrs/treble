@@ -1,0 +1,223 @@
+import 'dart:async';
+
+import 'package:http/http.dart' as http;
+import 'package:treble/treble.dart';
+
+import 'abortable_client.dart';
+import 'body_encoder.dart';
+
+/// A [Wire] that sends requests with a `package:http` client.
+///
+/// If [client] is `null`, the wire creates an [AbortableClient] for each
+/// request and closes it after it reads the response. If you supply a
+/// [client], you own it. The wire does not close it.
+///
+/// The cancel token and the read time limit abort the request through
+/// [http.Abortable]. An [AbortableClient] always stops its network activity.
+///
+/// The wire implements [StreamWire]. Thus `Request.stream` gives the body
+/// as the server sends it.
+///
+/// A header that the server sends on more than one line has one value. The
+/// `IOClient` of `package:http` joins the lines with `,`, with no space. The
+/// other transports join them with `, `. Each `Set-Cookie` value stays apart.
+final class HttpWire implements StreamWire {
+  /// Creates a wire that uses [client].
+  ///
+  /// The [client] must be an [AbortableClient]. Thus a cancel stops the
+  /// network activity.
+  const HttpWire({AbortableClient? this.client, this.followRedirects = false}) : abortable = true;
+
+  /// Creates a wire that uses a [client] that can ignore an abort.
+  ///
+  /// Use it for a client that is not an [AbortableClient]. Examples are a
+  /// test client and a client for one platform.
+  ///
+  /// If the client ignores [http.Abortable], a cancel or a read time limit
+  /// does not stop the request. The wire returns the failure immediately,
+  /// but the client continues to send the request and to receive the
+  /// response. The server can complete the request.
+  const HttpWire.unchecked({required http.Client this.client, this.followRedirects = false}) : abortable = false;
+
+  /// The client that sends the requests, or `null`.
+  final http.Client? client;
+
+  /// Whether the [client] always stops its network activity after an abort.
+  ///
+  /// This value is `false` for a wire from [HttpWire.unchecked].
+  final bool abortable;
+
+  /// Whether the client follows redirects automatically.
+  ///
+  /// The default is `false`. On a redirect to a different server, the client
+  /// of the platform keeps some credential headers. For example, it keeps
+  /// `X-Api-Key`. Use `AutoRedirectingWire` in place of this option. That
+  /// wire removes the credentials. Also, the token wires see each redirect.
+  final bool followRedirects;
+
+  @override
+  Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async {
+    final token = request.cancelToken;
+    if (token?.isCancelled ?? false) return const Err(CancelledFailure());
+    final abort = Completer<void>();
+    _Signal? signal;
+    var finished = false;
+    void fire(_Signal source) {
+      if (finished || signal != null) return;
+      signal = source;
+      abort.complete();
+    }
+
+    Future<T> race<T>(Future<T> work) => Future.any([work, abort.future.then<T>((_) => throw const _Aborted())]);
+
+    final limit = request.timeouts.read;
+    final timer = limit == null ? null : Timer(limit, () => fire(_Signal.timeout));
+    final stopListening = token?.onCancel(() => fire(_Signal.cancel));
+    final encoded = encodeRequest(request, abortTrigger: abort.future, followRedirects: followRedirects);
+    final active = client ?? AbortableClient();
+    void cleanup() {
+      if (finished) return;
+      finished = true;
+      timer?.cancel();
+      stopListening?.call();
+      if (client == null) active.close();
+    }
+
+    var handedOff = false;
+    try {
+      switch (encoded) {
+        case Err(:final failure):
+          return Err(failure);
+        case Ok(:final value):
+          final sending = active.send(value);
+          final http.StreamedResponse reply;
+          try {
+            reply = await race(sending);
+          } on _Aborted {
+            // A client that ignores the abort can still give the reply
+            // later. Stop its body, so that the connection is released.
+            unawaited(
+              sending.then<void>(
+                (arrived) => arrived.stream.listen(null, cancelOnError: true).cancel().catchError((Object _) {}),
+                onError: (Object _) {},
+              ),
+            );
+            rethrow;
+          }
+          handedOff = true;
+          final headers = _headers(reply);
+          return Ok(
+            StreamedResponse(
+              status: reply.statusCode,
+              reason: reply.reasonPhrase ?? '',
+              headers: headers,
+              length: StreamedResponse.bodyLength(
+                announced: reply.contentLength,
+                method: request.method.value,
+                status: reply.statusCode,
+                headers: headers,
+              ),
+              body: _guard(reply.stream, abort.future, () => signal, cleanup),
+            ),
+          );
+      }
+    } on Object catch (error) {
+      return Err(_failure(error, signal));
+    } finally {
+      if (!handedOff) cleanup();
+    }
+  }
+}
+
+/// Returns a stream of the bytes of [source] that obeys the abort.
+///
+/// The stream changes each error into an [HttpFailure]. If [abort]
+/// completes, the stream gives a failure and closes. The function calls
+/// [cleanup] one time, when the stream closes or the listener cancels it.
+Stream<List<int>> _guard(
+  Stream<List<int>> source,
+  Future<void> abort,
+  _Signal? Function() signal,
+  void Function() cleanup,
+) {
+  StreamSubscription<List<int>>? subscription;
+  var closed = false;
+  late final StreamController<List<int>> out;
+  void finish([HttpFailure? failure]) {
+    if (closed) return;
+    closed = true;
+    if (failure != null) out.addError(failure);
+    unawaited(out.close());
+    cleanup();
+  }
+
+  out = StreamController<List<int>>(
+    onListen: () {
+      if (closed) return;
+      subscription = source.listen(
+        out.add,
+        onError: (Object error) => finish(_failure(error, signal())),
+        onDone: finish,
+        cancelOnError: true,
+      );
+    },
+    onPause: () => subscription?.pause(),
+    onResume: () => subscription?.resume(),
+    onCancel: () {
+      if (!closed) {
+        closed = true;
+        cleanup();
+      }
+      return subscription?.cancel();
+    },
+  );
+  unawaited(
+    abort.then((_) {
+      if (closed) return;
+      final active = subscription;
+      finish(_failure(const _Aborted(), signal()));
+      unawaited(active?.cancel());
+    }),
+  );
+  return out.stream;
+}
+
+/// Reads the headers of [reply].
+///
+/// The client joins the values of one name with a comma. This function
+/// divides only `Set-Cookie` again, because other values, such as dates,
+/// contain commas.
+Headers _headers(http.BaseResponse reply) => Headers.of({
+  for (final MapEntry(:key, :value) in reply.headers.entries)
+    key: key.toLowerCase() == 'set-cookie'
+        ? reply.headersSplitValues[key] ?? [value]
+        : value,
+});
+
+enum _Signal { cancel, timeout }
+
+final class _Aborted {
+  const _Aborted();
+}
+
+HttpFailure _failure(Object error, _Signal? signal) => switch (error) {
+  _Aborted() || http.RequestAbortedException() =>
+    signal == _Signal.timeout
+        ? const TimeoutFailure('The read time was too long.')
+        : const CancelledFailure(),
+  TimeoutException() => TimeoutFailure(
+    'The request time was too long.',
+    cause: error,
+  ),
+  http.ClientException(:final message)
+      when message.toLowerCase().contains('timed out') =>
+    TimeoutFailure(message, cause: error),
+  http.ClientException(:final message) => ConnectionFailure(
+    message,
+    cause: error,
+  ),
+  _ => ConnectionFailure('$error', cause: error),
+};
