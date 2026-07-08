@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Internal: Use `treble_http` as a dev dependency, so that the tests can
+  send real requests.
+
 ## 0.0.6
 
 - Add `ResponseView`, the base class of a `Response` that reads its data

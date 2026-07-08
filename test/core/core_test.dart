@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:test/test.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble_http/treble_http.dart' show HttpWire;
 
 final class _TagWire implements Wire {
   const _TagWire(this.origin, this.tag, this.log);
@@ -626,7 +627,7 @@ void main() {
 
     test('copyWith sets, keeps, and removes the cancel token', () {
       final token = CancelToken();
-      final request = Request(uri: uri, wire: const FakeWire()).copyWith(cancelToken: () => token);
+      final request = Request(uri: uri, wire: const HttpWire()).copyWith(cancelToken: () => token);
       expect(request.cancelToken, same(token));
       expect(request.copyWith(method: HttpMethod.put).cancelToken, same(token));
       expect(request.copyWith(cancelToken: () => null).cancelToken, isNull);
