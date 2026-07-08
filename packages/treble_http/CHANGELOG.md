@@ -13,3 +13,5 @@
   `AbortableClient`.
 - Internal: Test `HttpWire`, `AbortableClient`, and a late reply after an
   abort.
+- Internal: Describe `HttpWire`, the clients, and the behaviour in the
+  README.
