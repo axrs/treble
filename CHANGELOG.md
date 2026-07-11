@@ -1,7 +1,10 @@
 ## Unreleased
 
-- Internal: Use `treble_http` as a dev dependency, so that the tests can
-  send real requests.
+## 0.1.0
+
+- Treble can send HTTP requests. Add `treble_http`, a separate package
+  with `HttpWire`, a transport that uses `package:http`. The core package
+  has no HTTP client.
 
 ## 0.0.6
 
