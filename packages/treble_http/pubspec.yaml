@@ -1,6 +1,6 @@
 name: treble_http
 description: A Treble wire that sends requests with the package:http client.
-version: 0.0.0
+version: 0.1.0
 publish_to: none
 
 environment:
