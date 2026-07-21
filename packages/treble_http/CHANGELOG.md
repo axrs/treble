@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Add `SharedClient`, which creates one `AbortableClient` on first use for
+  many requests, and makes a new one after `close`.
+- Internal: Test `SharedClient`.
+
 ## 0.1.0
 
 - Add `AbortableClient`, a `package:http` client that stops its network

@@ -242,4 +242,23 @@ void main() {
       expect(result.failureOrNull, isA<ConnectionFailure>());
     });
   });
+
+  group('SharedClient', () {
+    test('creates one client and makes a new one after close', () async {
+      var created = 0;
+      final shared = SharedClient(
+        create: () {
+          created++;
+          return AbortableClient();
+        },
+      );
+      expect(created, 0);
+      expect(shared.client, same(shared.client));
+      expect(created, 1);
+      await shared.close();
+      shared.client;
+      expect(created, 2);
+      await shared.close();
+    });
+  });
 }
