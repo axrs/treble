@@ -10,6 +10,8 @@
 - `HttpWire` with no client now uses `Timeouts.connect` on a platform with
   `dart:io`. In a browser, the browser controls the connect time.
 - Internal: Test streamed bodies, cancel, and discard over a real server.
+- Internal: Add a shared pool example, and document `SharedClient` and
+  `pooledClient` in the README.
 
 ## 0.1.0
 
