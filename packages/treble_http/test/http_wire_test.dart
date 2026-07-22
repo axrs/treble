@@ -315,6 +315,42 @@ void main() {
       expect(result.valueOrNull?.text.valueOrNull, 'ok');
     });
 
+    test('the default wire gives the connect limit to its own client', () async {
+      final made = _MadeClients();
+      final result = await HttpOverrides.runWithHttpOverrides(
+        () => Request(
+          uri: base.appendPath('ok'),
+          timeouts: const Timeouts(connect: Duration(seconds: 3)),
+          wire: const HttpWire(),
+        ).fetch(),
+        made,
+      );
+      expect(result.valueOrNull?.text.valueOrNull, 'ok');
+      expect(made.clients.map((c) => c.connectionTimeout), contains(const Duration(seconds: 3)));
+    });
+
+    test('with no connect limit, the default wire uses the client of the platform', () async {
+      final made = _MadeClients();
+      await HttpOverrides.runWithHttpOverrides(
+        () => Request(uri: base.appendPath('ok'), wire: const HttpWire()).fetch(),
+        made,
+      );
+      expect(made.clients.map((c) => c.connectionTimeout), everyElement(isNull));
+    });
+
+    test('a wire with its own client keeps the connect limit of the client', () async {
+      final made = _MadeClients();
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final pool = pooledClient(connectTimeout: const Duration(seconds: 7));
+        addTearDown(pool.close);
+        await Request(
+          uri: base.appendPath('ok'),
+          timeouts: const Timeouts(connect: Duration(seconds: 3)),
+          wire: HttpWire(client: pool),
+        ).fetch();
+      }, made);
+      expect(made.clients.single.connectionTimeout, const Duration(seconds: 7));
+    });
     for (final path in ['slow-headers', 'slow-body']) {
       test('cancels in flight on $path and keeps the client', () async {
         final token = CancelToken();
@@ -418,4 +454,16 @@ void main() {
       await shared.close();
     });
   });
+}
+
+/// Keeps each `dart:io` client that the code of a test creates.
+final class _MadeClients extends HttpOverrides {
+  final List<HttpClient> clients = [];
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    clients.add(client);
+    return client;
+  }
 }

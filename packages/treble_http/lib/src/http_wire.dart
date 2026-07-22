@@ -5,6 +5,7 @@ import 'package:treble/treble.dart';
 
 import 'abortable_client.dart';
 import 'body_encoder.dart';
+import 'own_client.dart';
 
 /// A [Wire] that sends requests with a `package:http` client.
 ///
@@ -14,6 +15,11 @@ import 'body_encoder.dart';
 ///
 /// The cancel token and the read time limit abort the request through
 /// [http.Abortable]. An [AbortableClient] always stops its network activity.
+///
+/// [Timeouts.connect] applies only if [client] is `null`. Then the wire
+/// creates its client with this limit, on a platform with `dart:io`. For a
+/// client that you supply, set the limit on the client, for example with
+/// `pooledClient(connectTimeout: ...)`.
 ///
 /// The wire implements [StreamWire]. Thus `Request.stream` gives the body
 /// as the server sends it.
@@ -77,7 +83,7 @@ final class HttpWire implements StreamWire {
     final timer = limit == null ? null : Timer(limit, () => fire(_Signal.timeout));
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
     final encoded = encodeRequest(request, abortTrigger: abort.future, followRedirects: followRedirects);
-    final active = client ?? AbortableClient();
+    final active = client ?? ownClient(request.timeouts.connect);
     void cleanup() {
       if (finished) return;
       finished = true;
