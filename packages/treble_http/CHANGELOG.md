@@ -1,17 +1,14 @@
 ## Unreleased
 
+## 0.2.0
+
 - Add `SharedClient`, which creates one `AbortableClient` on first use for
   many requests, and makes a new one after `close`.
-- Internal: Test `SharedClient`.
 - Add `package:treble_http/io.dart` with `pooledClient`, which keeps a pool
   of connections for each host, and `abortableIoClient`, which makes an
   `AbortableClient` from a `dart:io` `HttpClient`.
-- Internal: Test `HttpWire` with a real client and a pool.
 - `HttpWire` with no client now uses `Timeouts.connect` on a platform with
   `dart:io`. In a browser, the browser controls the connect time.
-- Internal: Test streamed bodies, cancel, and discard over a real server.
-- Internal: Add a shared pool example, and document `SharedClient` and
-  `pooledClient` in the README.
 
 ## 0.1.0
 
