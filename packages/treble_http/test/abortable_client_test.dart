@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
+import 'package:treble_http/io.dart';
 import 'package:treble_http/treble_http.dart';
 
 void main() {
@@ -71,6 +72,8 @@ void main() {
     for (final (name, create) in <(String, AbortableClient Function())>[
       ('the default client', AbortableClient.new),
       ('a retry client', () => AbortableClient.retry(AbortableClient())),
+      ('a pooled client', pooledClient),
+      ('an IO client', () => abortableIoClient(HttpClient())),
     ]) {
       test('$name stops the request after a cancel', () async {
         final client = create();

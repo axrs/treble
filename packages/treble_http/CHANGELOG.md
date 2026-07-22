@@ -3,6 +3,10 @@
 - Add `SharedClient`, which creates one `AbortableClient` on first use for
   many requests, and makes a new one after `close`.
 - Internal: Test `SharedClient`.
+- Add `package:treble_http/io.dart` with `pooledClient`, which keeps a pool
+  of connections for each host, and `abortableIoClient`, which makes an
+  `AbortableClient` from a `dart:io` `HttpClient`.
+- Internal: Test `HttpWire` with a real client and a pool.
 
 ## 0.1.0
 

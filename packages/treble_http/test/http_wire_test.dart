@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
+import 'package:treble_http/io.dart';
 import 'package:treble_http/treble_http.dart';
 
 final class _ReversedBody extends RequestBody {
@@ -240,6 +241,162 @@ void main() {
         wire: const HttpWire(),
       ).fetch();
       expect(result.failureOrNull, isA<ConnectionFailure>());
+    });
+  });
+
+  group('HttpWire with a real client', () {
+    late HttpServer server;
+    late Uri base;
+    late Completer<void> release;
+    late SharedClient shared;
+    late HttpWire wire;
+
+    setUp(() async {
+      release = Completer<void>();
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      base = Uri.parse('http://127.0.0.1:${server.port}');
+      server.listen((request) async {
+        final response = request.response;
+        try {
+          switch (request.uri.path) {
+            case '/slow-headers':
+              await release.future;
+            case '/slow-body':
+              response.bufferOutput = false;
+              response.write('part');
+              await response.flush();
+              await release.future;
+            case '/upload':
+              final body = await request.fold<int>(0, (n, c) => n + c.length);
+              response.write('$body');
+            default:
+              response.headers.add('X-Test', ['a', 'b']);
+              response.write('ok');
+          }
+          await response.close();
+        } on Object {
+          // The client aborted the request.
+        }
+      });
+      shared = SharedClient(
+        create: () => pooledClient(maxConnectionsPerHost: 2),
+      );
+      wire = HttpWire(client: shared.client);
+    });
+
+    tearDown(() async {
+      if (!release.isCompleted) release.complete();
+      await shared.close();
+      await server.close(force: true);
+    });
+
+    Request request(String path, {CancelToken? token, Duration? read}) =>
+        Request(
+          uri: base.appendPath(path),
+          wire: wire,
+          cancelToken: token,
+          timeouts: Timeouts(read: read),
+        );
+
+    Future<void> expectStillWorks() async {
+      final result = await request('ok').fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'ok');
+    }
+
+    test('gets a response and its headers', () async {
+      final response = (await request('ok').fetch()).valueOrNull!;
+      expect(response.status, 200);
+      expect(response.headers.first('x-test'), isNotNull);
+      expect(shared.client, same(wire.client));
+    });
+
+    test('the default wire uses its own client', () async {
+      final result = await Request(uri: base.appendPath('ok'), wire: const HttpWire()).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'ok');
+    });
+
+    for (final path in ['slow-headers', 'slow-body']) {
+      test('cancels in flight on $path and keeps the client', () async {
+        final token = CancelToken();
+        final watch = Stopwatch()..start();
+        final pending = request(path, token: token).fetch();
+        Timer(const Duration(milliseconds: 150), token.cancel);
+        final result = await pending;
+        expect(result.failureOrNull, isA<CancelledFailure>());
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+        await expectStillWorks();
+      });
+
+      test('the read timeout stops $path', () async {
+        final result = await request(
+          path,
+          read: const Duration(milliseconds: 150),
+        ).fetch();
+        expect(result.failureOrNull, isA<TimeoutFailure>());
+        await expectStillWorks();
+      });
+    }
+
+    test('the first signal wins when cancel and timeout race', () async {
+      final early = CancelToken();
+      final cancelled = request(
+        'slow-headers',
+        token: early,
+        read: const Duration(seconds: 2),
+      ).fetch();
+      Timer(const Duration(milliseconds: 100), early.cancel);
+      expect((await cancelled).failureOrNull, isA<CancelledFailure>());
+
+      final slow = CancelToken();
+      final timed = request(
+        'slow-headers',
+        token: slow,
+        read: const Duration(milliseconds: 100),
+      ).fetch();
+      final timer = Timer(const Duration(seconds: 2), slow.cancel);
+      expect((await timed).failureOrNull, isA<TimeoutFailure>());
+      timer.cancel();
+    });
+
+    test('a cancel after completion does not change the result', () async {
+      final token = CancelToken();
+      final result = await request(
+        'ok',
+        token: token,
+        read: const Duration(seconds: 5),
+      ).fetch();
+      token.cancel();
+      expect(result.valueOrNull?.status, 200);
+    });
+
+    test('cancels a streamed upload', () async {
+      final source = StreamController<List<int>>();
+      source.add([1, 2, 3]);
+      final token = CancelToken();
+      final pending = request('upload', token: token)
+          .copyWith(method: HttpMethod.post, body: StreamBody(source.stream))
+          .fetch();
+      Timer(const Duration(milliseconds: 150), token.cancel);
+      expect((await pending).failureOrNull, isA<CancelledFailure>());
+      unawaited(source.close());
+      await expectStillWorks();
+    });
+
+    test('uploads stream and multipart bodies', () async {
+      final stream = await request('upload')
+          .copyWith(
+            method: HttpMethod.post,
+            body: StreamBody(Stream.value([1, 2, 3, 4])),
+          )
+          .fetch();
+      expect(stream.valueOrNull?.text.valueOrNull, '4');
+      final multipart = await request('upload')
+          .copyWith(
+            method: HttpMethod.post,
+            body: MultipartBody([const FieldPart('a', 'b')]),
+          )
+          .fetch();
+      expect(multipart.valueOrNull?.status, 200);
     });
   });
 
