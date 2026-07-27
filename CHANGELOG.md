@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add `package:treble/io.dart` with `MkServerContainer`, an `MkContainer`
+  that answers on a real local `HttpServer`.
+
 ## 0.1.0
 
 - Treble can send HTTP requests. Add `treble_http`, a separate package
