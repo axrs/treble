@@ -2,6 +2,8 @@
 
 - Add `package:treble/io.dart` with `MkServerContainer`, an `MkContainer`
   that answers on a real local `HttpServer`.
+- Internal: Test `MkServerContainer` over `HttpWire`, and run the response
+  view and gzip tests against a real local server.
 
 ## 0.1.0
 

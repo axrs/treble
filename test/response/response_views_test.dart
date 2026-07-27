@@ -1,9 +1,60 @@
 import 'dart:convert';
 
 import 'package:test/test.dart';
+import 'package:treble/io.dart';
+import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
+  late MkServerContainer container;
+
+  setUp(() => container = MkServerContainer());
+  tearDown(() => container.stop());
+
+  Future<Response> fetch(MkAnswer answer) async {
+    container.next(answer);
+    final home = (await container.start()).valueOrNull!;
+    return (await Request(uri: home, wire: const HttpWire()).fetch()).valueOrNull!;
+  }
+
+  group('RestResponse', () {
+    test('passes correct assertions and keeps the data', () async {
+      final response = await fetch(
+        MkAnswer.text(
+          200,
+          'hello, world!',
+        ).copyWith(headers: Headers.of({'X-Kind': 'test'})),
+      );
+      final rest = response.rest;
+      expect(rest.assertStatus(200).valueOrNull, same(rest));
+      expect(rest.assertBody(contains('world')).valueOrNull, same(rest));
+      expect(rest.assertHeader('x-kind', equals(['test'])).valueOrNull, rest);
+      expect(rest.assertBinary(hasLength(13)).valueOrNull, same(rest));
+      expect(rest.status, response.status);
+      expect(rest.bytes, response.bytes);
+      expect(rest.headers, response.headers);
+    });
+
+    test('gives an AssertionFailure with the response', () async {
+      final rest = (await fetch(MkAnswer.text(404, 'no'))).rest;
+      final failures = [
+        rest.assertStatus(200),
+        rest.assertBody(equals('yes')),
+        rest.assertHeader('x-kind', isNotEmpty),
+        rest.assertBinary(isEmpty),
+      ].map((result) => result.failureOrNull).toList();
+      expect(failures, everyElement(isA<AssertionFailure>()));
+      expect((failures.first! as AssertionFailure).response.status, 404);
+      expect(failures.first!.message, contains('status'));
+    });
+
+    test('gives a DecodeFailure for a body that is not UTF-8', () async {
+      final rest = (await fetch(MkAnswer(body: [0xff]))).rest;
+      expect(rest.assertBody(anything).failureOrNull, isA<DecodeFailure>());
+    });
+  });
+
   group('RestResponse status', () {
     final created = RestResponse(DefaultResponse(status: 201));
     final conflict = RestResponse(DefaultResponse(status: 409));
@@ -99,6 +150,31 @@ void main() {
       expect(broken.decode(id).failureOrNull, isA<DecodeFailure>());
     });
 
+    test('decodes the body and finds paths', () async {
+      final json = (await fetch(
+        MkAnswer.text(200, '{"user": {"emails": ["a@b.c"], "age": null}}'),
+      )).json;
+      expect(json.json().valueOrNull, {
+        'user': {
+          'emails': ['a@b.c'],
+          'age': null,
+        },
+      });
+      expect(json.assertJson('user.emails.0').valueOrNull, same(json));
+      expect(json.assertJson('user.age').valueOrNull, same(json));
+      expect(
+        json.assertJson('user.emails.1').failureOrNull,
+        isA<AssertionFailure>(),
+      );
+      expect(json.assertJson('name').failureOrNull, isA<AssertionFailure>());
+    });
+
+    test('gives a DecodeFailure for bad JSON', () async {
+      final json = (await fetch(MkAnswer.text(200, '{oops'))).json;
+      expect(json.json().failureOrNull, isA<DecodeFailure>());
+      expect(json.assertJson('a').failureOrNull, isA<DecodeFailure>());
+    });
+
     test('assertJson accepts only plain decimal list indexes', () {
       final reply = DefaultResponse.text(
         status: 200,
@@ -114,6 +190,35 @@ void main() {
   });
 
   group('XmlResponse', () {
+    test('decodes the body and runs XPath queries', () async {
+      final xml = (await fetch(
+        MkAnswer.text(
+          200,
+          '<page><links><link rel="home" href="/h"/></links>'
+          '<title>Hi</title></page>',
+        ),
+      )).xml;
+      expect(xml.xml().valueOrNull?.rootElement.name.local, 'page');
+      expect(xml.xpath('/page/title/text()').valueOrNull, ['Hi']);
+      expect(xml.xpath("//link[@rel='home']/@href").valueOrNull, ['/h']);
+      expect(xml.assertXPath('/page/links/link').valueOrNull, same(xml));
+      expect(
+        xml.assertXPath('/page/absent').failureOrNull,
+        isA<AssertionFailure>(),
+      );
+    });
+
+    test('gives failures for bad XML and bad XPath', () async {
+      final bad = (await fetch(MkAnswer.text(200, '<a><b></a>'))).xml;
+      expect(bad.xml().failureOrNull, isA<DecodeFailure>());
+      expect(bad.xpath('/a').failureOrNull, isA<DecodeFailure>());
+      expect(bad.assertXPath('/a').failureOrNull, isA<DecodeFailure>());
+      final good = XmlResponse(
+        DefaultResponse(status: 200, bytes: [60, 97, 47, 62]),
+      );
+      expect(good.xpath('///[').failureOrNull, isA<InvalidRequestFailure>());
+    });
+
     Response reply(List<int> bytes, {String type = 'application/xml'}) =>
         DefaultResponse(status: 200, headers: Headers.of({'Content-Type': type}), bytes: bytes);
 
@@ -139,6 +244,24 @@ void main() {
   });
 
   group('WebLinkingResponse', () {
+    test('reads the links of the Link headers', () async {
+      final response = await fetch(
+        MkAnswer().copyWith(
+          headers: const Headers.empty()
+              .add('Link', '</hey/foo>; title="Hi!"; rel=foo, </b>; rel="next"')
+              .add('Link', '<http://localhost/o>; rel="other"')
+              .add('Link', '</norel>; title="x"')
+              .add('Link', 'broken'),
+        ),
+      );
+      final links = response.webLinking.links;
+      expect(links.keys, unorderedEquals(['foo', 'next', 'other']));
+      expect(links['foo']?.uri, Uri.parse('/hey/foo'));
+      expect(links['foo']?.params['title'], 'Hi!');
+      expect(links['next']?.rel, 'next');
+      expect(links['other']?.uri.host, 'localhost');
+    });
+
     test('has no links without a Link header', () {
       final response = DefaultResponse(status: 200);
       expect(response.webLinking.links, isEmpty);

@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
   final base = Uri.parse('https://api.test/v1');
@@ -50,6 +52,45 @@ void main() {
         headers: Headers.of({'Content-Encoding': 'x-gzip'}),
       );
       expect(mock.take().valueOrNull, allOf(hasHeader('content-encoding', ['x-gzip']), hasBody('a')));
+    });
+  });
+
+  group('HttpWire with gzip', () {
+    late MkServerContainer container;
+    late Uri home;
+
+    setUp(() async {
+      container = MkServerContainer();
+      home = (await container.start()).valueOrNull!;
+    });
+    tearDown(() => container.stop());
+
+    test('sends a gzip body as bytes and as a stream', () async {
+      container.next(MkAnswer(), count: 2);
+      await Request(uri: home, method: HttpMethod.post, body: GzipBody(TextBody(big)), wire: const HttpWire()).fetch();
+      await Request(
+        uri: home,
+        method: HttpMethod.post,
+        body: GzipBody(StreamBody(Stream.value(utf8.encode(big)))),
+        wire: const HttpWire(),
+      ).fetch();
+      for (final query in container.takeAll(answer: anything).valueOrNull!) {
+        expect(query, allOf(hasHeader('content-encoding', ['gzip']), hasBody(big)));
+        expect(query.body.length, lessThan(big.length));
+      }
+    });
+
+    test('asks for gzip and decodes a gzip response', () async {
+      container.next(
+        MkAnswer(
+          headers: Headers.of({'Content-Encoding': 'gzip', 'Content-Type': 'text/plain; charset=utf-8'}),
+          body: gzip.encode(utf8.encode(big)),
+        ),
+      );
+      final response = (await Request(uri: home, wire: const HttpWire()).fetch()).valueOrNull!;
+      expect(response.text.valueOrNull, big);
+      expect(response.headers.first('content-encoding'), 'gzip');
+      expect(container.take().valueOrNull, hasHeader('accept-encoding', [contains('gzip')]));
     });
   });
 

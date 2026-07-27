@@ -1,7 +1,8 @@
 import 'package:test/test.dart';
+import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
-
+import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
   final base = Uri.parse('https://api.test/v1');
@@ -136,6 +137,17 @@ void main() {
     });
   });
 
+  group('MkServerContainer.unused', () {
+    test('counts the answers that the server did not give', () async {
+      final container = MkServerContainer()..next(MkAnswer.json(200, [1]), count: 2);
+      final home = (await container.start()).valueOrNull!;
+      expect(container.unused, 2);
+      await Request(uri: home, wire: const HttpWire()).fetch();
+      expect(container.unused, 1);
+      await container.stop();
+    });
+  });
+
   group('scenario report', () {
     late MkWire mock;
     late Api api;
@@ -205,6 +217,20 @@ void main() {
       expect(description, allOf(contains('did not give 4 answers'), contains('#1 [NOT USED 0/1]')));
     });
 
+    test('MkServerContainer gives the same report', () async {
+      final container = MkServerContainer();
+      addTearDown(container.stop);
+      final home = (await container.start()).valueOrNull!;
+      container
+        ..next(MkAnswer.text(200, 'ok'))
+        ..next(MkAnswer(status: 500));
+      await Request(uri: home, wire: const HttpWire()).fetch();
+      expect(
+        container.describe(),
+        allOf(startsWith('MkServerContainer scenario: 2 answers (1 not used)'), contains('#2 [NOT USED 0/1]')),
+      );
+      expect(container, isNot(allAnswersUsed));
+    });
   });
 
   group('verbose log', () {
@@ -255,5 +281,18 @@ void main() {
       expect(text, contains('take: no query got an answer that is anything'));
       expect(text, contains('takeAll: no query got an answer'));
     });
+
+    test('shows the start and the stop of MkServerContainer', () async {
+      final log = <String>[];
+      final container = MkServerContainer(verboseLog: log.add);
+      final home = (await container.start()).valueOrNull!;
+      container.next(MkAnswer());
+      await Request(uri: home, wire: const HttpWire()).fetch();
+      await container.stop();
+      expect(log.first, '[MkServerContainer] started at $home');
+      expect(log, contains('[MkServerContainer]   answer #1 matches: MkAnswer(200 OK), used 1/1'));
+      expect(log.last, '[MkServerContainer] stopped');
+    });
   });
 }
+
