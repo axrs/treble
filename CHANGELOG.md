@@ -7,6 +7,8 @@
 - Add `StreamedResponse.saveTo` in `package:treble/io.dart`. It writes the
   body to a temporary file as the bytes arrive, then moves it to the target
   file. A failed transfer keeps the old file.
+- Internal: Add helpers that set the POSIX mode of a file, so that a cache
+  can keep its files private to the user.
 
 ## 0.1.0
 
