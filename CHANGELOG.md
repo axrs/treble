@@ -9,6 +9,9 @@
   file. A failed transfer keeps the old file.
 - Internal: Add helpers that set the POSIX mode of a file, so that a cache
   can keep its files private to the user.
+- Internal: Add `ResponseStore`, the store of the caching wires, and
+  `MemoryResponseStore`, which keeps a limited number of responses in
+  memory and removes the least recently used one first.
 
 ## 0.1.0
 
