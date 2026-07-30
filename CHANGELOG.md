@@ -4,6 +4,9 @@
   that answers on a real local `HttpServer`.
 - Internal: Test `MkServerContainer` over `HttpWire`, and run the response
   view and gzip tests against a real local server.
+- Add `StreamedResponse.saveTo` in `package:treble/io.dart`. It writes the
+  body to a temporary file as the bytes arrive, then moves it to the target
+  file. A failed transfer keeps the old file.
 
 ## 0.1.0
 

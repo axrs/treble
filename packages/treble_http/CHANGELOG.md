@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `package:treble_http/io.dart` now also exports `package:treble/io.dart`.
+- Internal: Test `saveTo` with a large body over `HttpWire`.
+
 ## 0.2.0
 
 - Add `SharedClient`, which creates one `AbortableClient` on first use for

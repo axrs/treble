@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
 
@@ -191,6 +193,68 @@ void main() {
     test('a wire that throws gives an UnexpectedFailure', () async {
       final result = await Request(uri: base, wire: const _ThrowingWire()).stream();
       expect(result.failureOrNull, isA<UnexpectedFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+    });
+  });
+
+  group('saveTo', () {
+    late Directory temp;
+
+    setUp(() async => temp = await Directory.systemTemp.createTemp('treble-save'));
+    tearDown(() => temp.delete(recursive: true));
+
+    test('writes the body to a file', () async {
+      final wire = _ChunkWire(['ab', 'cd']);
+      final file = File('${temp.path}/out.txt');
+      final saved = await Api(base: base, wire: wire).stream('a').flatMap((reply) => reply.saveTo(file));
+      expect(saved.valueOrNull, 4);
+      expect(await file.readAsString(), 'abcd');
+    });
+
+    test('deletes the incomplete file after a failure', () async {
+      final wire = _ChunkWire(['a', 'b', 'c'], gap: const Duration(milliseconds: 30));
+      final token = CancelToken();
+      final file = File('${temp.path}/partial.txt');
+      final pending = Api(base: base, wire: wire).stream('a', cancelToken: token).flatMap((r) => r.saveTo(file));
+      Timer(const Duration(milliseconds: 45), token.cancel);
+      expect((await pending).failureOrNull, isA<CancelledFailure>());
+      expect(file.existsSync(), isFalse);
+    });
+
+    test('two saves of one file at the same time do not mix their bytes', () async {
+      final file = File('${temp.path}/same.bin');
+      final first = StreamController<List<int>>();
+      final second = StreamController<List<int>>();
+      // Both calls choose their temporary file now, in the same moment.
+      final saves = Future.wait([
+        StreamedResponse(status: 200, body: first.stream).saveTo(file),
+        StreamedResponse(status: 200, body: second.stream).saveTo(file),
+      ]);
+      for (var i = 0; i < 20; i++) {
+        first.add(List.filled(1000, 1));
+        second.add(List.filled(500, 2));
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      await first.close();
+      await second.close();
+      final results = await saves;
+      // On Windows, the second rename to the same file can fail. Then that
+      // save gives a SinkFailure, and the file keeps the bytes of the other.
+      expect(results.first.valueOrNull ?? results.first.failureOrNull, anyOf(20000, isA<SinkFailure>()));
+      expect(results.last.valueOrNull ?? results.last.failureOrNull, anyOf(10000, isA<SinkFailure>()));
+      expect(results.where((r) => r.isOk), isNotEmpty);
+      final bytes = await file.readAsBytes();
+      expect(bytes.toSet(), hasLength(1));
+      expect(bytes, hasLength(bytes.first == 1 ? 20000 : 10000));
+      expect(temp.listSync(), hasLength(1));
+    });
+
+    test('saveTo gives a SinkFailure that is not retryable', () async {
+      final reply = StreamedResponse.of(DefaultResponse(status: 200, bytes: [1, 2, 3]));
+      final missing =
+          '${Directory.systemTemp.path}/treble-no-such-dir-${DateTime.now().microsecondsSinceEpoch}/out.bin';
+      final result = await reply.saveTo(File(missing));
+      expect(result.failureOrNull, isA<SinkFailure>());
       expect(result.failureOrNull?.retryable, isFalse);
     });
   });

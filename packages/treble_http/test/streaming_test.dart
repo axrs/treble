@@ -89,6 +89,26 @@ void main() {
     await expectStillWorks();
   });
 
+  test('saves a large body to a file in chunks', () async {
+    final temp = await Directory.systemTemp.createTemp('treble-http');
+    final file = File('${temp.path}/big.bin');
+    var chunks = 0;
+    final saved = await api.stream('big').flatMap((reply) async {
+      final counted = StreamedResponse(
+        status: reply.status,
+        headers: reply.headers,
+        body: reply.body.map((chunk) {
+          chunks++;
+          return chunk;
+        }),
+      );
+      return counted.saveTo(file);
+    });
+    expect(saved.valueOrNull, big);
+    expect(await file.length(), big);
+    expect(chunks, greaterThan(1));
+    await temp.delete(recursive: true);
+  });
 
   test('a default wire closes its own client after the body', () async {
     final own = Api(base: api.base, wire: const HttpWire());
