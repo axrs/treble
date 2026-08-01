@@ -19,6 +19,8 @@
   200 in an `FcCache`. A request that matches the `flush` pattern removes
   all kept bodies. The wire does not keep `Set-Cookie` or a response with
   `Cache-Control: no-store`.
+- Add `TrustedWire`, a wire for tests that accepts each TLS certificate. It
+  has an effect only on a `dart:io` client that is made during the request.
 
 ## 0.1.0
 
