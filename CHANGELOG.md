@@ -12,6 +12,9 @@
 - Internal: Add `ResponseStore`, the store of the caching wires, and
   `MemoryResponseStore`, which keeps a limited number of responses in
   memory and removes the least recently used one first.
+- Add `FcCache`, a cache that keeps response bodies as files in a
+  directory. A write is atomic. On Linux and macOS, only the user can read
+  the files, and the cache refuses a directory that other users can write.
 
 ## 0.1.0
 
