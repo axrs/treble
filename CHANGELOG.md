@@ -15,6 +15,10 @@
 - Add `FcCache`, a cache that keeps response bodies as files in a
   directory. A write is atomic. On Linux and macOS, only the user can read
   the files, and the cache refuses a directory that other users can write.
+- Add `FcWire`, a wire that keeps the bodies of `GET` responses with status
+  200 in an `FcCache`. A request that matches the `flush` pattern removes
+  all kept bodies. The wire does not keep `Set-Cookie` or a response with
+  `Cache-Control: no-store`.
 
 ## 0.1.0
 
