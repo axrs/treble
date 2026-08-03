@@ -21,6 +21,8 @@
   `Cache-Control: no-store`.
 - Add `TrustedWire`, a wire for tests that accepts each TLS certificate. It
   has an effect only on a `dart:io` client that is made during the request.
+- Internal: Test `FcWire` and `FcCache`: kept bodies, flushes, file modes,
+  and writes from many isolates.
 
 ## 0.1.0
 
