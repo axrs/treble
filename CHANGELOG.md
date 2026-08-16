@@ -1,17 +1,12 @@
 ## Unreleased
 
+## 0.2.0
+
 - Add `package:treble/io.dart` with `MkServerContainer`, an `MkContainer`
   that answers on a real local `HttpServer`.
-- Internal: Test `MkServerContainer` over `HttpWire`, and run the response
-  view and gzip tests against a real local server.
 - Add `StreamedResponse.saveTo` in `package:treble/io.dart`. It writes the
   body to a temporary file as the bytes arrive, then moves it to the target
   file. A failed transfer keeps the old file.
-- Internal: Add helpers that set the POSIX mode of a file, so that a cache
-  can keep its files private to the user.
-- Internal: Add `ResponseStore`, the store of the caching wires, and
-  `MemoryResponseStore`, which keeps a limited number of responses in
-  memory and removes the least recently used one first.
 - Add `FcCache`, a cache that keeps response bodies as files in a
   directory. A write is atomic. On Linux and macOS, only the user can read
   the files, and the cache refuses a directory that other users can write.
@@ -21,10 +16,6 @@
   `Cache-Control: no-store`.
 - Add `TrustedWire`, a wire for tests that accepts each TLS certificate. It
   has an effect only on a `dart:io` client that is made during the request.
-- Internal: Test `FcWire` and `FcCache`: kept bodies, flushes, file modes,
-  and writes from many isolates.
-- Internal: Document `saveTo`, `FcWire`, `TrustedWire`, and
-  `MkServerContainer` in the README.
 
 ## 0.1.0
 
