@@ -65,6 +65,102 @@ token.cancel();
 final result = await pending; // Err(CancelledFailure)
 ```
 
+## Save a large response to a file
+
+`fetch`, `get`, and the other methods read the full body into memory. For a
+large body, for example a file download, use `stream`. It returns a
+`StreamedResponse` when the headers arrive. Its `body` gives the bytes as
+the server sends them.
+
+```dart
+import 'dart:io';
+
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final saved = await api
+    .stream('files/report.pdf')
+    .flatMap((reply) => reply.assertSuccess())
+    .flatMap((reply) => reply.saveTo(File('report.pdf')));
+// Ok(number of bytes), or the failure. A failed download deletes the file.
+```
+
+A `StreamedResponse` has these operations:
+
+| Operation | Function |
+| --- | --- |
+| `head` | The status and the headers as a `Response` with no body. |
+| `assertStatus`, `assertSuccess` | Check the status. A wrong status discards the body. |
+| `read()` | Reads the full body and gives a `Response`. |
+| `pipe(sink)` | Writes the body to a `StreamConsumer`, and counts the bytes. |
+| `saveTo(file)` (`io.dart`) | Writes the body to a file. |
+| `discard()` | Stops the transfer and releases the connection. |
+| `body` | The raw stream. A failed transfer gives an `HttpFailure` error event. |
+
+Read the body fully, or call `discard`, to release the connection. A body
+that you do not read keeps its connection open. With a pool of connections,
+other requests can then wait for a free connection.
+
+The cancel token and the time limit also stop the body transfer.
+
+## Keep responses in files
+
+`FcWire` (`io.dart`) keeps the bodies of `GET` responses with status 200 in
+an `FcCache`. The key is the URI and the request headers. A request that
+matches the `flush` pattern removes all kept bodies.
+
+```dart
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final cache = FcCache(path: '/path/to/app/cache');
+final api = Api(
+  base: Uri.parse('https://example.com/v1'),
+  wire: FcWire(const HttpWire(), flush: RegExp('^/v1/users/save'), cache: cache),
+);
+```
+
+On Linux and macOS, only the user can read the files. Give a `path` in a
+directory of your app for private data.
+
+## Accept a self-signed certificate
+
+`TrustedWire` accepts each TLS certificate. Use it only for tests, because
+it removes the protection of HTTPS.
+
+```dart
+import 'package:treble/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final home = Uri.parse('https://127.0.0.1:8443/');
+
+// Err(ConnectionFailure), because the certificate is not valid.
+final refused = await Request(uri: home, wire: const HttpWire()).fetch();
+
+// Ok, because TrustedWire accepts the certificate.
+final trusted = await Request(uri: home, wire: const HttpWire()).through(TrustedWire.new).fetch();
+```
+
+`TrustedWire` has an effect only on a client that the origin creates while
+it sends the request, for example `HttpWire()` with no client. It has no effect
+on a client that you supply. Give such a client its own certificate
+callback.
+
+```dart
+import 'dart:io';
+
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final inner = HttpClient()..badCertificateCallback = (_, _, _) => true;
+final shared = SharedClient(create: () => abortableIoClient(inner));
+final result = await Request(
+  uri: home,
+  wire: HttpWire(client: shared.client),
+).fetch();
+await shared.close();
+```
+
 ## Test without a network
 
 `MkWire` is a mock transport. It gives prepared answers and records each
@@ -181,6 +277,37 @@ final wire = FakeWire.handler(
 );
 ```
 
+## Test with the mock server
+
+`MkServerContainer` starts a real HTTP server on a free port. It has the same
+answers and records as `MkWire`. Use it to test a transport, or code that
+needs a real address.
+
+```dart
+import 'package:test/test.dart';
+import 'package:treble/io.dart';
+import 'package:treble/mock.dart';
+import 'package:treble_http/treble_http.dart';
+
+void main() {
+  test('sends the name', () async {
+    final container = MkServerContainer()..next(MkAnswer.text(200, 'done'));
+    final home = (await container.start()).valueOrNull!;
+    final result = await Request(
+      uri: home.appendPath('users'),
+      method: HttpMethod.post,
+      body: const TextBody('Jeff'),
+      wire: const HttpWire(),
+    ).fetch();
+    expect(result.valueOrNull?.status, 200);
+    expect(
+      container.take().valueOrNull,
+      allOf(hasMethod(HttpMethod.post), hasPath('/users'), hasBody('Jeff')),
+    );
+    await container.stop();
+  });
+}
+```
 
 ## Status
 

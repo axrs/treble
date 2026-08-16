@@ -23,6 +23,8 @@
   has an effect only on a `dart:io` client that is made during the request.
 - Internal: Test `FcWire` and `FcCache`: kept bodies, flushes, file modes,
   and writes from many isolates.
+- Internal: Document `saveTo`, `FcWire`, `TrustedWire`, and
+  `MkServerContainer` in the README.
 
 ## 0.1.0
 
