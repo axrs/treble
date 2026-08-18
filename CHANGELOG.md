@@ -4,6 +4,8 @@
   `ResponseStore` and `MemoryResponseStore`.
 - Add `UserAgentWire`, which adds a `User-Agent` header to a request that
   has none.
+- Add `BasicAuthWire`, which sends the user information of the URI as an
+  HTTP basic `Authorization` header.
 
 ## 0.2.0
 

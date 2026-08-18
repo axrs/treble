@@ -4,5 +4,6 @@
 /// need `dart:io`.
 library;
 
+export 'src/wire/basic_auth_wire.dart';
 export 'src/wire/response_store.dart' show MemoryResponseStore, ResponseStore;
 export 'src/wire/user_agent_wire.dart';
