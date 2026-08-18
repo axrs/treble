@@ -2,6 +2,8 @@
 
 - Add `package:treble/wires.dart`, the library of the wires. It exports
   `ResponseStore` and `MemoryResponseStore`.
+- Add `UserAgentWire`, which adds a `User-Agent` header to a request that
+  has none.
 
 ## 0.2.0
 
