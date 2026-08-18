@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
@@ -20,6 +21,44 @@ void main() {
   Future<Uri> start() async => (await container.start()).valueOrNull!;
 
   Future<String?> body(Request request) async => (await request.fetch()).valueOrNull?.text.valueOrNull;
+
+  group('CookieOptimizingWire', () {
+    test('puts all cookies into one header', () async {
+      container.next(MkAnswer());
+      await Request(
+        uri: await start(),
+        headers: const Headers.empty()
+            .add('Cookie', 'alpha=boom1')
+            .add('Cookie', 'beta=some; gamma=')
+            .add('cookie', 'alpha=boom5')
+            .add('Accept', 'text/plain'),
+        wire: const HttpWire(),
+      ).through(CookieOptimizingWire.new).fetch();
+      final query = container.take().valueOrNull!;
+      expect(query.headers.values('Cookie'), ['beta=some; alpha=boom5']);
+      expect(query, hasHeader('Accept', ['text/plain']));
+    });
+
+    test('sends no cookie header when all cookies are empty', () async {
+      container.next(MkAnswer());
+      await Request(
+        uri: await start(),
+        headers: Headers.of({'Cookie': 'alpha='}),
+        wire: const HttpWire(),
+      ).through(CookieOptimizingWire.new).fetch();
+      expect(container.take().valueOrNull, hasHeader('Cookie', isEmpty));
+    });
+
+    test('CookieOptimizingWire keeps a cookie that has only a name', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: base,
+        headers: const Headers.empty().add('Cookie', 'flag; a=1;').add('Cookie', 'b=; a=2'),
+        wire: mock,
+      ).through(CookieOptimizingWire.new).fetch();
+      expect(mock.take().valueOrNull?.headers.values('cookie'), ['flag; a=2']);
+    });
+  });
 
   group('FcWire', () {
     late Directory directory;
@@ -130,6 +169,22 @@ void main() {
       expect(await cache.invalidate(), isTrue);
       expect(await cache.read('x'), isNull);
       expect(FcCache().directory.path, contains('treble-fc-cache'));
+    });
+
+    test('keeps bodies apart for users that differ only by user information', () async {
+      final mock = MkWire()
+        ..next(MkAnswer.text(200, 'alice'))
+        ..next(MkAnswer.text(200, 'bob'));
+      Future<String?> get(String info) async => (await Request(
+        uri: Uri.parse('https://$info@api.test/me'),
+        wire: mock,
+      ).through(BasicAuthWire.new).through(FcWire.decorator(cache: cache)).fetch()).valueOrNull?.text.valueOrNull;
+      expect(await get('alice:pw1'), 'alice');
+      expect(await get('bob:pw2'), 'bob');
+      expect(await get('alice:pw1'), 'alice');
+      expect(mock.queries, 2);
+      final names = directory.listSync().map((f) => f.uri.pathSegments.last);
+      expect(names.any((name) => name.contains('pw')), isFalse);
     });
 
     test('a kept response has the headers of the response', () async {

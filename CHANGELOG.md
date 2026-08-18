@@ -8,6 +8,8 @@
   HTTP basic `Authorization` header.
 - Add `CookieOptimizingWire`, which joins all `Cookie` headers of a request
   into one header.
+- Internal: Test `UserAgentWire`, `BasicAuthWire`, and
+  `CookieOptimizingWire`, and the decorators of an `Api`.
 
 ## 0.2.0
 
