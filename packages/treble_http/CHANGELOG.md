@@ -2,6 +2,8 @@
 
 - `package:treble_http/io.dart` now also exports `package:treble/io.dart`.
 - Internal: Test `saveTo` with a large body over `HttpWire`.
+- `package:treble_http/treble_http.dart` now also exports
+  `package:treble/wires.dart`.
 
 ## 0.2.0
 

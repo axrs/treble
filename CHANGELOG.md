@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add `package:treble/wires.dart`, the library of the wires. It exports
+  `ResponseStore` and `MemoryResponseStore`.
+
 ## 0.2.0
 
 - Add `package:treble/io.dart` with `MkServerContainer`, an `MkContainer`
