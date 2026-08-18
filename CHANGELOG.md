@@ -6,6 +6,8 @@
   has none.
 - Add `BasicAuthWire`, which sends the user information of the URI as an
   HTTP basic `Authorization` header.
+- Add `CookieOptimizingWire`, which joins all `Cookie` headers of a request
+  into one header.
 
 ## 0.2.0
 
