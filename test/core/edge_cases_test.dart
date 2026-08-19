@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart';
 
 void main() {
   final base = Uri.parse('https://api.test');
@@ -57,6 +58,48 @@ void main() {
     test('ignores a part that is not a link', () {
       expect(links('nonsense, <https://x.test/a>; rel=a').keys, ['a']);
       expect(links(''), isEmpty);
+    });
+  });
+
+  group('VerboseWire', () {
+    test('hides secrets and cuts a long body', () async {
+      final logs = <String>[];
+      final mock = MkWire()
+        ..next(MkAnswer.text(200, 'x' * 50).copyWith(headers: Headers.of({'Set-Cookie': 'id=secret'})));
+      await Request(
+        uri: Uri.parse('https://user:pass@api.test/x'),
+        headers: Headers.of({'Authorization': 'Bearer secret', 'Accept': 'text/plain'}),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'), maxBody: 10)).fetch();
+      final text = logs.join('\n');
+      expect(text, isNot(contains('secret')));
+      expect(text, isNot(contains('pass')));
+      expect(text, contains('GET https://<hidden>@api.test/x'));
+      expect(text, contains('Authorization: <hidden>'));
+      expect(text, contains('Accept: text/plain'));
+      expect(text, contains('xxxxxxxxxx... <40 more characters>'));
+    });
+
+    test('hides a user name with no password, because it is often a token', () async {
+      final logs = <String>[];
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: Uri.parse('https://ghp_SECRET@api.test/x'),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'))).fetch();
+      expect(logs.first, startsWith('GET https://<hidden>@api.test/x'));
+      expect(logs.join(), isNot(contains('SECRET')));
+    });
+
+    test('hides a token in the user name before a password', () async {
+      final logs = <String>[];
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: Uri.parse('https://ghp_SECRET:x-oauth-basic@api.test/x'),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'))).fetch();
+      expect(logs.first, startsWith('GET https://<hidden>@api.test/x'));
+      expect(logs.join(), isNot(contains('SECRET')));
     });
   });
 }

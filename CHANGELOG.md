@@ -10,6 +10,9 @@
   into one header.
 - Internal: Test `UserAgentWire`, `BasicAuthWire`, and
   `CookieOptimizingWire`, and the decorators of an `Api`.
+- Add `VerboseWire`, which writes each request and each result to a log
+  function. It hides the user information, secret headers, and secret
+  fields, and cuts a long body.
 
 ## 0.2.0
 
