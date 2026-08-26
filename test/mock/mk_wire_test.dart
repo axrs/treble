@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
@@ -83,6 +84,17 @@ void main() {
       final query = mock.take().valueOrNull!;
       expect(query, hasBodyBytes([1, 2, 3]));
       expect(query.headers.values('content-type'), ['application/x-test']);
+    });
+
+    test('works with the wires of an Api', () async {
+      mock
+        ..next(MkAnswer(status: 503))
+        ..next(MkAnswer.text(200, 'ok'));
+      final retrying = api
+          .through(RetryWire.decorator(delay: Duration.zero))
+          .through(UserAgentWire.decorator(agent: 'Test/1'));
+      expect((await retrying.get('a')).valueOrNull?.text.valueOrNull, 'ok');
+      expect(mock.takeAll(answer: anything).valueOrNull, everyElement(hasHeader('user-agent', ['Test/1'])));
     });
 
     test('gives a cancel and a body failure as failures', () async {

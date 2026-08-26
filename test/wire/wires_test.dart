@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:test/test.dart';
@@ -6,6 +7,38 @@ import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
+
+/// A wire that returns the given results in sequence and counts the calls.
+final class _ScriptWire implements Wire {
+  _ScriptWire(this.results);
+
+  final List<Result<Response>> results;
+  int calls = 0;
+
+  @override
+  Future<Result<Response>> send(Request request) async => results[calls++ % results.length];
+}
+
+/// A failure that the caller defines.
+final class _RateLimitFailure extends HttpFailure {
+  const _RateLimitFailure({this.retryable = true}) : super('The server refused the request rate.');
+
+  @override
+  final bool retryable;
+}
+
+/// A wire that changes a response with status 429 into a failure.
+final class _RateLimitWire implements Wire {
+  const _RateLimitWire(this.origin);
+
+  final Wire origin;
+
+  @override
+  Future<Result<Response>> send(Request request) async => switch (await origin.send(request)) {
+    Ok(:final value) when value.status == 429 => const Err(_RateLimitFailure()),
+    final result => result,
+  };
+}
 
 void main() {
   final base = Uri.parse('https://api.test');
@@ -168,4 +201,205 @@ void main() {
       expect(lines.last, contains('<4 more characters>'));
     });
   });
+
+  group('RetryWire', () {
+    const fast = Duration(milliseconds: 10);
+
+    test('sends again for a status that retryWhen selects', () async {
+      container
+        ..next(MkAnswer(status: 429))
+        ..next(MkAnswer(status: 503))
+        ..next(MkAnswer(status: 500), count: 5);
+      final result = await Request(uri: await start(), wire: const HttpWire())
+          .through(
+            (origin) => RetryWire(
+              origin,
+              attempts: 5,
+              delay: fast,
+              retryWhen: (result) => switch (result) {
+                Ok(value: Response(status: 503 || 429)) => true,
+                Ok() => false,
+                Err(:final failure) => failure.retryable,
+              },
+            ),
+          )
+          .fetch();
+      expect(result.valueOrNull?.status, 500);
+      expect(container.queries, 3);
+    });
+
+    test('retryWhen can stop the retry of a server error', () async {
+      container.next(MkAnswer(status: 500), count: 5);
+      final result = await Request(uri: await start(), wire: const HttpWire())
+          .through(
+            (origin) => RetryWire(
+              origin,
+              delay: fast,
+              retryWhen: (result) => result.failureOrNull?.retryable ?? false,
+            ),
+          )
+          .fetch();
+      expect(result.valueOrNull?.status, 500);
+      expect(container.queries, 1);
+    });
+
+    test('sends again after a retryable failure of the caller', () async {
+      final script = _ScriptWire([
+        const Err(_RateLimitFailure()),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final result = await Request(
+        uri: Uri.parse('http://localhost/'),
+        wire: script,
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(script.calls, 2);
+    });
+
+    test('does not send again after a failure of the caller that is not '
+        'retryable', () async {
+      final script = _ScriptWire(const [
+        Err(_RateLimitFailure(retryable: false)),
+      ]);
+      final result = await Request(
+        uri: Uri.parse('http://localhost/'),
+        wire: script,
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.failureOrNull, isA<_RateLimitFailure>());
+      expect(script.calls, 1);
+    });
+
+    test('gets the failure of a wire of the caller', () async {
+      container
+        ..next(MkAnswer(status: 429))
+        ..next(MkAnswer());
+      final result = await Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through(_RateLimitWire.new).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(container.queries, 2);
+    });
+
+    test('sends again after a server error by default', () async {
+      container
+        ..next(MkAnswer(status: 500), count: 2)
+        ..next(MkAnswer.text(200, 'at last'));
+      final result = await Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'at last');
+      expect(container.queries, 3);
+    });
+
+    test('stops after the maximum number of attempts', () async {
+      container.next(MkAnswer(status: 503), count: 5);
+      final result = await Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through((origin) => RetryWire(origin, attempts: 2, delay: fast)).fetch();
+      expect(result.valueOrNull?.status, 503);
+      expect(container.queries, 2);
+    });
+
+    test('does not send again after a client error', () async {
+      container.next(MkAnswer(status: 404), count: 5);
+      final result = await Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.valueOrNull?.status, 404);
+      expect(container.queries, 1);
+    });
+
+    test('sends again after a connection failure', () async {
+      final script = _ScriptWire([
+        const Err(ConnectionFailure('down')),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final result = await Request(
+        uri: Uri.parse('http://localhost/'),
+        wire: script,
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(script.calls, 2);
+    });
+
+    test('does not send again a body that is not repeatable', () async {
+      final script = _ScriptWire([
+        const Err(ConnectionFailure('down')),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final result = await Request(
+        uri: Uri.parse('http://localhost/'),
+        body: const _OneTimeBody(),
+        wire: script,
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+      expect(script.calls, 1);
+    });
+
+    test('does not send again after a cancellation', () async {
+      final script = _ScriptWire([const Err(CancelledFailure())]);
+      final result = await Request(
+        uri: Uri.parse('http://localhost/'),
+        wire: script,
+      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      expect(result.failureOrNull, isA<CancelledFailure>());
+      expect(script.calls, 1);
+    });
+
+    test('a cancellation stops the delay', () async {
+      container.next(MkAnswer(status: 500), count: 5);
+      final token = CancelToken();
+      final watch = Stopwatch()..start();
+      final pending = Request(uri: await start(), cancelToken: token, wire: const HttpWire())
+          .through(
+            (origin) => RetryWire(origin, delay: const Duration(seconds: 30)),
+          )
+          .fetch();
+      Timer(const Duration(milliseconds: 300), token.cancel);
+      final result = await pending;
+      expect(result.failureOrNull, isA<CancelledFailure>());
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(container.queries, 1);
+    });
+
+    test('RetryWire discards the reply if retryWhen throws', () async {
+      final wire = _TrackingWire(503);
+      final result = await Request(
+        uri: base,
+        wire: wire,
+      ).through(RetryWire.decorator(retryWhen: (_) => throw StateError('defect'))).stream();
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+      expect(wire.cancelled, isTrue);
+    });
+  });
+}
+
+final class _OneTimeBody extends RequestBody {
+  const _OneTimeBody();
+
+  @override
+  bool get repeatable => false;
+
+  @override
+  Result<EncodedBody> encode() => const Ok(EncodedBody.bytes([1]));
+}
+
+final class _TrackingWire implements StreamWire {
+  _TrackingWire(this.status);
+
+  final int status;
+  var cancelled = false;
+
+  @override
+  Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async {
+    final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+    return Ok(StreamedResponse(status: status, body: body.stream));
+  }
 }

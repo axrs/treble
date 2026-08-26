@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
+import 'package:treble_http/treble_http.dart' show HttpWire;
 
 void main() {
   final base = Uri.parse('https://api.test');
@@ -36,6 +37,26 @@ void main() {
         expect(request(uri: Uri.parse(uri)).validate().failureOrNull, isA<InvalidRequestFailure>(), reason: uri);
       }
       expect(request(uri: Uri.parse('http://127.0.0.1:65535/x')).validate().isOk, isTrue);
+    });
+
+    test('HttpWire refuses a port that is not valid, and RetryWire does not send again', () async {
+      final result = await Request(
+        uri: Uri.parse('http://127.0.0.1:70000/x'),
+        wire: const HttpWire(),
+      ).through(RetryWire.decorator(delay: Duration.zero)).fetch();
+      expect(result.failureOrNull, isA<InvalidRequestFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+    });
+
+    test('MkWire gives the failure, and RetryWire does not send again', () async {
+      final mock = MkWire()..next(MkAnswer(), count: 3);
+      final result = await Api(
+        base: base,
+        wire: mock,
+      ).through(RetryWire.decorator(delay: Duration.zero)).get('a', headers: Headers.of({'Bad Name': 'x'}));
+      expect(result.failureOrNull, isA<InvalidRequestFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+      expect(mock.queries, 0);
     });
   });
 

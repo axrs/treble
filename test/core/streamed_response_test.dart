@@ -6,15 +6,18 @@ import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart';
 
 /// A transport that streams [chunks] with a [gap] between them.
 ///
-/// It obeys the cancel token of the request.
+/// It obeys the cancel token of the request. It gives a 503 reply for the
+/// first [busy] requests.
 final class _ChunkWire implements StreamWire {
-  _ChunkWire(this.chunks, {this.gap = Duration.zero});
+  _ChunkWire(this.chunks, {this.gap = Duration.zero, this.busy = 0});
 
   final List<String> chunks;
   final Duration gap;
+  int busy;
   var calls = 0;
   var cancelled = 0;
 
@@ -24,6 +27,10 @@ final class _ChunkWire implements StreamWire {
   @override
   Future<Result<StreamedResponse>> stream(Request request) async {
     calls++;
+    if (busy > 0) {
+      busy--;
+      return Ok(StreamedResponse(status: 503, body: Stream.value(utf8.encode('busy'))));
+    }
     final token = request.cancelToken;
     final out = StreamController<List<int>>();
     var stopped = false;
@@ -194,6 +201,34 @@ void main() {
       final result = await Request(uri: base, wire: const _ThrowingWire()).stream();
       expect(result.failureOrNull, isA<UnexpectedFailure>());
       expect(result.failureOrNull?.retryable, isFalse);
+    });
+  });
+
+  group('Api.stream with wires', () {
+    test('RetryWire discards the body of a 503 and sends again', () async {
+      final wire = _ChunkWire(['done'], busy: 2);
+      final api = Api(base: base, wire: wire).through(
+        RetryWire.decorator(
+          delay: Duration.zero,
+          retryWhen: (result) => switch (result) {
+            Ok(value: Response(status: 503)) => true,
+            _ => false,
+          },
+        ),
+      );
+      final reply = (await api.stream('a')).valueOrNull!;
+      expect(reply.status, 200);
+      expect((await reply.read()).valueOrNull?.text.valueOrNull, 'done');
+      expect(wire.calls, 3);
+    });
+
+    test('a cancel during the body gives a CancelledFailure in the body', () async {
+      final wire = _ChunkWire(['a', 'b', 'c'], gap: const Duration(milliseconds: 30));
+      final token = CancelToken();
+      final reply = (await Api(base: base, wire: wire).stream('a', cancelToken: token)).valueOrNull!;
+      Timer(const Duration(milliseconds: 45), token.cancel);
+      final result = await reply.read();
+      expect(result.failureOrNull, isA<CancelledFailure>());
     });
   });
 

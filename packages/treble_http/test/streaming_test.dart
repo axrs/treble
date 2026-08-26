@@ -115,4 +115,14 @@ void main() {
     final reply = (await own.stream('ok')).valueOrNull!;
     expect((await reply.read()).valueOrNull?.text.valueOrNull, 'ok');
   });
+
+  test('works through RetryWire and assertSuccess', () async {
+    final text = await api
+        .through(RetryWire.decorator())
+        .stream('ok')
+        .flatMap((reply) => reply.assertSuccess())
+        .flatMap((reply) => reply.read())
+        .andThen((response) => response.text);
+    expect(text.valueOrNull, 'ok');
+  });
 }

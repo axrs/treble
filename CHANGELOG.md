@@ -16,6 +16,8 @@
 - Add `RetryWire`, which sends a request again after a retryable failure or
   a status of 500 or more, with a delay between the attempts. A cancel
   stops the delay. A body that cannot be repeated is not sent again.
+- Internal: Test `RetryWire`: the statuses and failures that it retries,
+  the delay, a cancel, a body that cannot be repeated, and a stream.
 
 ## 0.2.0
 

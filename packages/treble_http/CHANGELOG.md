@@ -4,6 +4,7 @@
 - Internal: Test `saveTo` with a large body over `HttpWire`.
 - `package:treble_http/treble_http.dart` now also exports
   `package:treble/wires.dart`.
+- Internal: Test a stream through `RetryWire`.
 
 ## 0.2.0
 
