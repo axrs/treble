@@ -13,6 +13,9 @@
 - Add `VerboseWire`, which writes each request and each result to a log
   function. It hides the user information, secret headers, and secret
   fields, and cuts a long body.
+- Add `RetryWire`, which sends a request again after a retryable failure or
+  a status of 500 or more, with a delay between the attempts. A cancel
+  stops the delay. A body that cannot be repeated is not sent again.
 
 ## 0.2.0
 
