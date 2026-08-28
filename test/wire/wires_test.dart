@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:treble/io.dart';
@@ -376,6 +377,122 @@ void main() {
       expect(wire.cancelled, isTrue);
     });
   });
+
+  group('OneMinuteWire', () {
+    late ServerSocket silent;
+    late Uri silentHome;
+    final sockets = <Socket>[];
+
+    setUp(() async {
+      silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      silent.listen(sockets.add);
+      silentHome = Uri.parse('http://127.0.0.1:${silent.port}/');
+    });
+
+    tearDown(() async {
+      for (final socket in sockets) {
+        socket.destroy();
+      }
+      sockets.clear();
+      await silent.close();
+    });
+
+    test('passes a fast request', () async {
+      container.next(MkAnswer());
+      final result = await Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through(OneMinuteWire.new).fetch();
+      expect(result.valueOrNull?.status, 200);
+    });
+
+    test('stops a slow request with a TimeoutFailure', () async {
+      final result = await Request(uri: silentHome, wire: const HttpWire())
+          .through(
+            (origin) => OneMinuteWire(origin, limit: const Duration(milliseconds: 200)),
+          )
+          .fetch();
+      expect(result.failureOrNull, isA<TimeoutFailure>());
+    });
+
+    test('keeps the cancellation of the caller', () async {
+      final token = CancelToken();
+      final pending = Request(
+        uri: silentHome,
+        cancelToken: token,
+        wire: const HttpWire(),
+      ).through(OneMinuteWire.new).fetch();
+      Timer(const Duration(milliseconds: 200), token.cancel);
+      expect((await pending).failureOrNull, isA<CancelledFailure>());
+    });
+
+    final slow = FakeWire.handler((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return Ok(DefaultResponse(status: 200));
+    });
+
+    test('stops a wire that ignores the cancel token', () async {
+      final watch = Stopwatch()..start();
+      final result = await Request(
+        uri: base,
+        wire: slow,
+      ).through(OneMinuteWire.decorator(limit: const Duration(milliseconds: 20))).fetch();
+      expect(result.failureOrNull, isA<TimeoutFailure>());
+      expect(watch.elapsedMilliseconds, lessThan(250));
+    });
+
+    test('a cancel of the caller stops a wire that ignores the token', () async {
+      final token = CancelToken();
+      final pending = Request(uri: base, wire: slow, cancelToken: token).through(OneMinuteWire.new).fetch();
+      Timer(const Duration(milliseconds: 10), token.cancel);
+      expect((await pending).failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('discards a stream that arrives after the limit', () async {
+      final released = Completer<void>();
+      final delayed = FakeWire.handler((_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        return Ok(DefaultResponse(status: 200));
+      });
+      final result = await Request(
+        uri: base,
+        wire: _Streaming(delayed, released),
+      ).through(OneMinuteWire.decorator(limit: const Duration(milliseconds: 20))).stream();
+      expect(result.failureOrNull, isA<TimeoutFailure>());
+      await released.future.timeout(const Duration(seconds: 2));
+    });
+
+    test('OneMinuteWire.stream removes its token listener at the limit, also for a body that nobody reads', () async {
+      // CancelToken.onCancel binds each listener to the zone of the call. Thus
+      // a listener that stays on the token runs in this zone when the caller
+      // cancels the token. Count the callbacks that run in the zone.
+      var runs = 0;
+      final zone = Zone.current.fork(
+        specification: ZoneSpecification(
+          run: <R>(self, parent, zone, f) {
+            runs++;
+            return parent.run(zone, f);
+          },
+        ),
+      );
+      final outer = CancelToken();
+      final endless = StreamController<List<int>>();
+      final reply = await zone.run(
+        () => Request(
+          uri: base,
+          wire: _Endless(endless.stream),
+          cancelToken: outer,
+        ).through(OneMinuteWire.decorator(limit: const Duration(milliseconds: 20))).stream(),
+      );
+      expect(reply.valueOrNull?.status, 200);
+      // Do not read the body. Wait until the limit ends.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final before = runs;
+      outer.cancel();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(runs - before, 0, reason: 'a listener of the caller token is still there');
+    });
+  });
 }
 
 final class _OneTimeBody extends RequestBody {
@@ -388,6 +505,46 @@ final class _OneTimeBody extends RequestBody {
   Result<EncodedBody> encode() => const Ok(EncodedBody.bytes([1]));
 }
 
+/// A wire that gives the response of [origin] as a stream whose
+/// cancellation completes [released].
+final class _Streaming implements StreamWire {
+  const _Streaming(this.origin, this.released);
+
+  final Wire origin;
+  final Completer<void> released;
+
+  @override
+  Future<Result<Response>> send(Request request) => origin.send(request);
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) => origin
+      .send(request)
+      .map(
+        (response) => StreamedResponse(
+          status: response.status,
+          body: StreamController<List<int>>(
+            onCancel: () {
+              if (!released.isCompleted) released.complete();
+            },
+          ).stream,
+        ),
+      );
+}
+
+/// A stream wire that gives status 200 and [body], which does not end.
+final class _Endless implements StreamWire {
+  const _Endless(this.body);
+
+  final Stream<List<int>> body;
+
+  @override
+  Future<Result<Response>> send(Request request) async => Ok(DefaultResponse(status: 200));
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async => Ok(StreamedResponse(status: 200, body: body));
+}
+
+/// A stream wire whose reply body records whether a listener cancelled it.
 final class _TrackingWire implements StreamWire {
   _TrackingWire(this.status);
 

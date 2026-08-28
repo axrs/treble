@@ -6,6 +6,7 @@ library;
 
 export 'src/wire/basic_auth_wire.dart';
 export 'src/wire/cookie_optimizing_wire.dart';
+export 'src/wire/one_minute_wire.dart';
 export 'src/wire/response_store.dart' show MemoryResponseStore, ResponseStore;
 export 'src/wire/retry_wire.dart';
 export 'src/wire/user_agent_wire.dart';

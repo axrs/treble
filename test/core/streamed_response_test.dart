@@ -230,6 +230,13 @@ void main() {
       final result = await reply.read();
       expect(result.failureOrNull, isA<CancelledFailure>());
     });
+
+    test('OneMinuteWire stops a slow body with a TimeoutFailure', () async {
+      final wire = _ChunkWire(['a', 'b', 'c'], gap: const Duration(milliseconds: 50));
+      final api = Api(base: base, wire: wire).through(OneMinuteWire.decorator(limit: const Duration(milliseconds: 70)));
+      final reply = (await api.stream('a')).valueOrNull!;
+      expect((await reply.read()).failureOrNull, isA<TimeoutFailure>());
+    });
   });
 
   group('saveTo', () {
@@ -312,4 +319,3 @@ final class _ListSink implements StreamConsumer<List<int>> {
   @override
   Future<void> close() async => closed = true;
 }
-

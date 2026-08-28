@@ -18,6 +18,9 @@
   stops the delay. A body that cannot be repeated is not sent again.
 - Internal: Test `RetryWire`: the statuses and failures that it retries,
   the delay, a cancel, a body that cannot be repeated, and a stream.
+- Add `OneMinuteWire`, which stops a request that takes more than one
+  minute, or a different `limit`, with a `TimeoutFailure`. The limit
+  includes all retries.
 
 ## 0.2.0
 
