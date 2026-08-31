@@ -23,6 +23,8 @@
   includes all retries.
 - Add `BodyLimitWire`, which stops a response body that has more than
   `maxBytes` bytes with a `BodyTooLargeFailure`.
+- Add `GzipRequestWire`, which compresses a request body of `minBytes`
+  bytes or more with gzip.
 
 ## 0.2.0
 
