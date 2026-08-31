@@ -21,6 +21,8 @@
 - Add `OneMinuteWire`, which stops a request that takes more than one
   minute, or a different `limit`, with a `TimeoutFailure`. The limit
   includes all retries.
+- Add `BodyLimitWire`, which stops a response body that has more than
+  `maxBytes` bytes with a `BodyTooLargeFailure`.
 
 ## 0.2.0
 
