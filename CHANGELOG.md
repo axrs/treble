@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Add `AutoRedirectingWire`, which follows the redirects of a server. A 303
+  reply, or a 301 or 302 reply to a `POST`, changes the method to `GET`. A
+  redirect to a different origin removes the credential headers.
+
 ## 0.3.0
 
 - Add `package:treble/wires.dart`, the library of the wires. It exports
