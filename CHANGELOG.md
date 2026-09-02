@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.3.0
+
 - Add `package:treble/wires.dart`, the library of the wires. It exports
   `ResponseStore` and `MemoryResponseStore`.
 - Add `UserAgentWire`, which adds a `User-Agent` header to a request that
@@ -8,16 +10,12 @@
   HTTP basic `Authorization` header.
 - Add `CookieOptimizingWire`, which joins all `Cookie` headers of a request
   into one header.
-- Internal: Test `UserAgentWire`, `BasicAuthWire`, and
-  `CookieOptimizingWire`, and the decorators of an `Api`.
 - Add `VerboseWire`, which writes each request and each result to a log
   function. It hides the user information, secret headers, and secret
   fields, and cuts a long body.
 - Add `RetryWire`, which sends a request again after a retryable failure or
   a status of 500 or more, with a delay between the attempts. A cancel
   stops the delay. A body that cannot be repeated is not sent again.
-- Internal: Test `RetryWire`: the statuses and failures that it retries,
-  the delay, a cancel, a body that cannot be repeated, and a stream.
 - Add `OneMinuteWire`, which stops a request that takes more than one
   minute, or a different `limit`, with a `TimeoutFailure`. The limit
   includes all retries.
@@ -25,8 +23,6 @@
   `maxBytes` bytes with a `BodyTooLargeFailure`.
 - Add `GzipRequestWire`, which compresses a request body of `minBytes`
   bytes or more with gzip.
-- Internal: Test `BodyLimitWire`, `saveTo`, `FcCache`, and paths that try
-  to move out of the base path.
 
 ## 0.2.0
 
