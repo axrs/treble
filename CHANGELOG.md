@@ -25,6 +25,8 @@
   `maxBytes` bytes with a `BodyTooLargeFailure`.
 - Add `GzipRequestWire`, which compresses a request body of `minBytes`
   bytes or more with gzip.
+- Internal: Test `BodyLimitWire`, `saveTo`, `FcCache`, and paths that try
+  to move out of the base path.
 
 ## 0.2.0
 

@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:test/test.dart';
+import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
@@ -123,4 +128,224 @@ void main() {
       expect(logs.join(), isNot(contains('SECRET')));
     });
   });
+
+  group('paths', () {
+    test('appendPath keeps a trailing slash and does not encode two times', () {
+      expect(base.appendPath('users/').toString(), 'https://api.test/users/');
+      expect(base.appendPath('files/a%2Fb').toString(), 'https://api.test/files/a%2Fb');
+      expect(base.appendPath('100%').toString(), 'https://api.test/100%25');
+      expect(Uri.parse('https://api.test/v1/').appendPath('').toString(), 'https://api.test/v1/');
+    });
+
+    test('an Api path can have a query', () {
+      final api = Api(base: base, wire: const FakeWire());
+      final request = api.request('users?page=2&tag=a', query: {'tag': 'b'});
+      expect(request.uri.path, '/users');
+      expect(request.uri.queryParametersAll, {
+        'page': ['2'],
+        'tag': ['a', 'b'],
+      });
+    });
+  });
+
+  group('bug fixes 2', () {
+    test('a path cannot move out of the base path', () {
+      final api = Api(base: Uri.parse('https://api.test/v1/users'), wire: const FakeWire());
+      expect(api.request('../admin').uri.path, '/v1/users/admin');
+      expect(api.request('%2E%2E/%2e%2e/admin').uri.path, '/v1/users/admin');
+      expect(api.request('a/b/../c/./d').uri.path, '/v1/users/a/c/d');
+      expect(api.request('${Uri.encodeComponent('..')}/x').uri.path, '/v1/users/x');
+    });
+
+    test('saveTo keeps the old file if the transfer fails', () async {
+      final dir = await Directory.systemTemp.createTemp('treble');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/report.pdf')..writeAsStringSync('old');
+      final failed = StreamedResponse(status: 200, body: Stream<List<int>>.error(const ConnectionFailure('reset')));
+      expect((await failed.saveTo(file)).isErr, isTrue);
+      expect(file.readAsStringSync(), 'old');
+      expect(dir.listSync(), hasLength(1));
+      final good = StreamedResponse(status: 200, body: Stream.value(utf8.encode('new')));
+      expect((await good.saveTo(file)).valueOrNull, 3);
+      expect(file.readAsStringSync(), 'new');
+      expect(dir.listSync(), hasLength(1));
+    });
+
+    test('FcCache leaves no temporary file', () async {
+      final dir = Directory.systemTemp.createTempSync('treble');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final cache = FcCache(path: dir.path);
+      expect(await cache.write('a', [1, 2]), isTrue);
+      expect(await cache.write('a', [3]), isTrue);
+      expect(await cache.read('a'), [3]);
+      expect(dir.listSync(), hasLength(1));
+    });
+
+    test('json.decode gives a DecodeFailure if the decoder throws', () {
+      final response = DefaultResponse.text(status: 200, body: '{"id":"x"}');
+      final result = response.json.decode((json) => Ok((json! as Map)['id'] as int));
+      expect(result.failureOrNull, isA<DecodeFailure>());
+    });
+
+    test('a JsonBody that contains itself gives an InvalidRequestFailure', () {
+      final map = <String, Object?>{};
+      map['self'] = map;
+      expect(JsonBody(map).encode().failureOrNull, isA<InvalidRequestFailure>());
+      final shared = [1];
+      expect(JsonBody({'a': shared, 'b': shared}).encode().isOk, isTrue);
+    });
+
+    test('VerboseWire hides secret fields', () async {
+      final log = <Object?>[];
+      final wire = FakeWire.handler(
+        (_) => Ok(
+          DefaultResponse.text(
+            status: 200,
+            body: '{"access_token":"tok-1","user":{"name":"a"}}',
+            headers: Headers.of({'Content-Type': 'application/json'}),
+          ),
+        ),
+      );
+      await Request(
+        uri: Uri.parse('https://api.test/token?api_key=k-1&page=2'),
+        method: HttpMethod.post,
+        wire: wire,
+        body: FormBody({
+          'grant_type': ['password'],
+          'Password': ['hunter2'],
+        }),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, allOf(contains('page=2'), contains('grant_type'), contains('"name":"a"')));
+      for (final secret in ['k-1', 'hunter2', 'tok-1']) {
+        expect(text, isNot(contains(secret)));
+      }
+      log.clear();
+      await Request(uri: base, method: HttpMethod.post, wire: const FakeWire(), body: JsonBody({'token': 't-9'}))
+          .through(VerboseWire.decorator(log: log.add))
+          .fetch();
+      expect(log.first, isNot(contains('t-9')));
+    });
+
+    test('VerboseWire hides a secret field in each style of name', () async {
+      final log = <Object?>[];
+      final wire = FakeWire.handler(
+        (_) => Ok(
+          DefaultResponse.text(
+            status: 200,
+            body: '{"accessToken":"s-1","refreshToken":"s-2","idToken":"s-3","user":{"name":"a"}}',
+            headers: Headers.of({'Content-Type': 'application/json'}),
+          ),
+        ),
+      );
+      await Request(
+        uri: Uri.parse('https://api.test/login?Access-Token=s-4&page=2'),
+        method: HttpMethod.post,
+        wire: wire,
+        body: JsonBody({'clientSecret': 's-5', 'PASSWORD': 's-6', 'sessionToken': 's-7', 'user': 'jeff'}),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, allOf(contains('page=2'), contains('jeff'), contains('"name":"a"')));
+      for (final secret in ['s-1', 's-2', 's-3', 's-4', 's-5', 's-6', 's-7']) {
+        expect(text, isNot(contains(secret)));
+      }
+    });
+
+    test('VerboseWire hides the common API key headers', () async {
+      final log = <Object?>[];
+      await Request(
+        uri: base,
+        wire: const FakeWire(),
+        headers: Headers.of({
+          'X-Goog-Api-Key': 'h-1',
+          'Api-Key': 'h-2',
+          'X-Amz-Security-Token': 'h-3',
+          'Private-Token': 'h-4',
+          'X_API_KEY': 'h-5',
+          'Accept': 'text/plain',
+        }),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, contains('Accept: text/plain'));
+      for (final secret in ['h-1', 'h-2', 'h-3', 'h-4', 'h-5']) {
+        expect(text, isNot(contains(secret)));
+      }
+    });
+
+    test('Response.text decodes Windows-1252', () {
+      final response = DefaultResponse(
+        status: 200,
+        headers: Headers.of({'Content-Type': 'text/plain; charset=windows-1252'}),
+        bytes: [0x93, 0x68, 0x69, 0x94, 0x80],
+      );
+      expect(response.text.valueOrNull, '“hi”€');
+    });
+
+    test('an onCancel callback runs in its own zone', () async {
+      final errors = <Object>[];
+      final token = CancelToken();
+      runZonedGuarded(() => token.onCancel(() => throw StateError('cb')), (error, _) => errors.add(error));
+      var other = false;
+      token.onCancel(() => other = true);
+      token.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, [isA<StateError>()]);
+      expect(other, isTrue);
+    });
+
+    test('BodyLimitWire refuses a large body', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(body: List.filled(10, 1)), count: 3)
+        ..next(MkAnswer(body: List.filled(3, 1)));
+      Request request() => Request(uri: base, wire: mock).through(BodyLimitWire.decorator(maxBytes: 5));
+      expect((await request().fetch()).failureOrNull, isA<BodyTooLargeFailure>());
+      final chunks = Stream.fromIterable([
+        [1, 2, 3],
+        [4, 5, 6],
+      ]);
+      final reply = StreamedResponse(status: 200, body: chunks);
+      expect((await reply.read(maxBytes: 5)).failureOrNull, isA<BodyTooLargeFailure>());
+      const known = StreamedResponse(status: 200, body: Stream.empty(), length: 100);
+      expect((await known.read(maxBytes: 5)).failureOrNull, isA<BodyTooLargeFailure>());
+      expect((await request().stream()).failureOrNull, isA<BodyTooLargeFailure>());
+    });
+
+    test('BodyLimitWire stream gives an error event at the limit', () async {
+      const origin = _ChunkWire([
+        [1, 2, 3],
+        [4, 5, 6],
+      ]);
+      final reply = (await const BodyLimitWire(origin, maxBytes: 5).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      expect((await reply.read()).failureOrNull, isA<BodyTooLargeFailure>());
+      final small = (await const BodyLimitWire(origin, maxBytes: 6).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      expect((await small.read()).valueOrNull?.bytes, [1, 2, 3, 4, 5, 6]);
+    });
+
+    test('WebLink.resolve gives the full URI', () {
+      final response = DefaultResponse(status: 200, headers: Headers.of({'Link': '</v1/users?page=2>; rel="next"'}));
+      final next = response.webLinking.links['next']!.resolve(Uri.parse('https://api.test/v1/users'));
+      expect(next.uri.toString(), 'https://api.test/v1/users?page=2');
+      expect(next.rel, 'next');
+    });
+
+    test('a negative count adds an answer that the mock never gives', () {
+      final mock = MkWire()
+        ..next(MkAnswer(), count: -3)
+        ..next(MkAnswer());
+      expect(mock.unused, 1);
+    });
+  });
+}
+
+final class _ChunkWire implements StreamWire {
+  const _ChunkWire(this.chunks);
+
+  final List<List<int>> chunks;
+
+  @override
+  Future<Result<Response>> send(Request request) async => Ok(DefaultResponse(status: 200));
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async =>
+      Ok(StreamedResponse(status: 200, body: Stream.fromIterable(chunks)));
 }
