@@ -222,6 +222,18 @@ void main() {
       expect(wire.calls, 3);
     });
 
+    test('AutoRedirectingWire follows a redirect', () async {
+      final mock = MkWire()
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})),
+          condition: hasPath('/a'),
+        )
+        ..next(MkAnswer.text(200, 'b'), condition: hasPath('/b'));
+      final api = Api(base: base, wire: mock).through(AutoRedirectingWire.decorator());
+      final reply = (await api.stream('a')).valueOrNull!;
+      expect((await reply.read()).valueOrNull?.text.valueOrNull, 'b');
+    });
+
     test('a cancel during the body gives a CancelledFailure in the body', () async {
       final wire = _ChunkWire(['a', 'b', 'c'], gap: const Duration(milliseconds: 30));
       final token = CancelToken();

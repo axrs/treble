@@ -41,6 +41,21 @@ final class _RateLimitWire implements Wire {
   };
 }
 
+/// A wire that cancels a token after the origin returns.
+final class _CancelAfterWire implements Wire {
+  const _CancelAfterWire(this.origin, this.token);
+
+  final Wire origin;
+  final CancelToken token;
+
+  @override
+  Future<Result<Response>> send(Request request) async {
+    final result = await origin.send(request);
+    token.cancel();
+    return result;
+  }
+}
+
 void main() {
   final base = Uri.parse('https://api.test');
 
@@ -491,6 +506,109 @@ void main() {
       outer.cancel();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(runs - before, 0, reason: 'a listener of the caller token is still there');
+    });
+  });
+
+  group('AutoRedirectingWire', () {
+    const manual = HttpWire(followRedirects: false);
+    MkAnswer redirect(String location) => MkAnswer(
+      status: 302,
+      reason: 'Found',
+      headers: Headers.of({'Location': location}),
+    );
+
+    test('follows a relative redirect', () async {
+      container
+        ..next(redirect('/next?a=1'))
+        ..next(MkAnswer.text(200, 'arrived'));
+      final result = await Request(
+        uri: (await start()).appendPath('first'),
+        wire: manual,
+      ).through(AutoRedirectingWire.new).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'arrived');
+      expect(container.take().valueOrNull, hasPath('/first'));
+      expect(
+        container.take().valueOrNull,
+        allOf(hasPath('/next'), hasQuery('a', ['1'])),
+      );
+    });
+
+    test('stops at the maximum number of redirects', () async {
+      container.next(redirect('/again'), count: 10);
+      final result = await Request(
+        uri: await start(),
+        wire: manual,
+      ).through((origin) => AutoRedirectingWire(origin, maxRedirects: 2)).fetch();
+      expect(result.valueOrNull?.status, 302);
+      expect(container.queries, 3);
+    });
+
+    test('returns a redirect that has no location', () async {
+      container.next(MkAnswer(status: 301));
+      final result = await Request(
+        uri: await start(),
+        wire: manual,
+      ).through(AutoRedirectingWire.new).fetch();
+      expect(result.valueOrNull?.status, 301);
+      expect(container.queries, 1);
+    });
+
+    test('does not follow a redirect after a cancellation', () async {
+      container
+        ..next(redirect('/next'))
+        ..next(MkAnswer());
+      final token = CancelToken();
+      final result = await Request(
+        uri: await start(),
+        wire: manual,
+        cancelToken: token,
+      ).through((origin) => _CancelAfterWire(origin, token)).through(AutoRedirectingWire.new).fetch();
+      expect(result.failureOrNull, isA<CancelledFailure>());
+      expect(container.queries, 1);
+    });
+
+    test('AutoRedirectingWire removes Content-Encoding when a 303 drops the body', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 303, headers: Headers.of({'Location': '/b'})))
+        ..next(MkAnswer());
+      await Request(
+        uri: base,
+        method: HttpMethod.post,
+        body: const TextBody('x'),
+        headers: Headers.of({'Content-Encoding': 'gzip'}),
+        wire: mock,
+      ).through(AutoRedirectingWire.decorator()).fetch();
+      mock.take();
+      final second = mock.take().valueOrNull!;
+      expect(second.method, HttpMethod.get);
+      expect(second.headers.contains('content-encoding'), isFalse);
+    });
+
+    test('AutoRedirectingWire gives the reply of a redirect to an app scheme', () async {
+      final mock = MkWire()..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'myapp://cb?code=42'})));
+      final result = await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 302);
+      expect(result.valueOrNull?.headers.first('location'), 'myapp://cb?code=42');
+      expect(mock.queries, 1);
+    });
+
+    test('AutoRedirectingWire does not send the fragment of the Location', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b#frag'})))
+        ..next(MkAnswer());
+      await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
+      mock.take();
+      expect(mock.take().valueOrNull?.uri.toString(), 'https://api.test/b');
+    });
+
+    test('AutoRedirectingWire does not follow a reply with two Location headers', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': ['/a', 'https://other.test/b']})))
+        ..next(MkAnswer.text(200, 'followed'));
+      final result = await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 302);
+      expect(result.valueOrNull?.headers.values('location'), ['/a', 'https://other.test/b']);
+      expect(mock.queries, 1);
     });
   });
 }
