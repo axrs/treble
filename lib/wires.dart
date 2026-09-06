@@ -7,6 +7,7 @@ library;
 export 'src/wire/auto_redirecting_wire.dart';
 export 'src/wire/basic_auth_wire.dart';
 export 'src/wire/body_limit_wire.dart';
+export 'src/wire/caching_wire.dart';
 export 'src/wire/cookie_optimizing_wire.dart';
 export 'src/wire/gzip_request_wire.dart';
 export 'src/wire/one_minute_wire.dart';

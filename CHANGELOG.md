@@ -5,6 +5,10 @@
   redirect to a different origin removes the credential headers.
 - Internal: Test `AutoRedirectingWire`: the statuses, the method changes,
   the credential headers, the limit, and a stream.
+- Add `CachingWire`, which keeps the responses of `GET` requests in a
+  `ResponseStore` and uses them again. It does not keep a failure, a
+  response with `Cache-Control: no-store`, or a `Set-Cookie` header. A
+  request that matches the `flush` pattern removes all kept responses.
 
 ## 0.3.0
 
