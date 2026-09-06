@@ -9,6 +9,9 @@
   `ResponseStore` and uses them again. It does not keep a failure, a
   response with `Cache-Control: no-store`, or a `Set-Cookie` header. A
   request that matches the `flush` pattern removes all kept responses.
+- Add `HeaderBasedCachingWire`, which keeps a response with a version
+  header, and asks the server if it changed. A 304 reply gives the kept
+  response with the new headers.
 
 ## 0.3.0
 
