@@ -12,6 +12,9 @@
 - Add `HeaderBasedCachingWire`, which keeps a response with a version
   header, and asks the server if it changed. A 304 reply gives the kept
   response with the new headers.
+- Add `ETagCachingWire`, which uses `ETag` and `If-None-Match`, and
+  `LastModifiedCachingWire`, which uses `Last-Modified` and
+  `If-Modified-Since`.
 
 ## 0.3.0
 
