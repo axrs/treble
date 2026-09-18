@@ -17,5 +17,6 @@ export 'src/wire/last_modified_caching_wire.dart';
 export 'src/wire/one_minute_wire.dart';
 export 'src/wire/response_store.dart' show MemoryResponseStore, ResponseStore;
 export 'src/wire/retry_wire.dart';
+export 'src/wire/token_cache.dart';
 export 'src/wire/user_agent_wire.dart';
 export 'src/wire/verbose_wire.dart';

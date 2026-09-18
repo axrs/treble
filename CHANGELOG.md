@@ -20,6 +20,8 @@
 - Add `ETagCheckingWire`, which sends a `HEAD` request to check the `ETag`
   of a response in the store of a `CachingWire` before it uses it.
 - Internal: Test `ETagCheckingWire`, and more edge cases of the wires.
+- Add `TokenCache`, which keeps one access token for many requests. It
+  calls its `fetch` function one time for requests at the same time.
 
 ## 0.3.0
 
