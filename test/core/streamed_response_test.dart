@@ -249,6 +249,16 @@ void main() {
       final reply = (await api.stream('a')).valueOrNull!;
       expect((await reply.read()).failureOrNull, isA<TimeoutFailure>());
     });
+
+    test('a caching wire reads the full body and the stream still works', () async {
+      final mock = MkWire()..next(MkAnswer.text(200, 'kept'));
+      final api = Api(base: base, wire: mock).through(CachingWire.decorator());
+      for (var i = 0; i < 2; i++) {
+        final reply = (await api.stream('a')).valueOrNull!;
+        expect((await reply.read()).valueOrNull?.text.valueOrNull, 'kept');
+      }
+      expect(mock.queries, 1);
+    });
   });
 
   group('saveTo', () {

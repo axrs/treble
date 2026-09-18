@@ -87,6 +87,68 @@ void main() {
     });
   });
 
+  group('caching wires', () {
+    test('CachingWire does not keep a failure', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 503))
+        ..next(MkAnswer.text(200, 'fresh'));
+      final api = Api(base: base, wire: mock).through(CachingWire.decorator());
+      expect((await api.get('x')).valueOrNull?.status, 503);
+      expect((await api.get('x')).valueOrNull?.text.valueOrNull, 'fresh');
+      expect((await api.get('x')).valueOrNull?.text.valueOrNull, 'fresh');
+      expect(mock.queries, 2);
+    });
+
+    test('a caching wire gives a CancelledFailure for a cancelled request', () async {
+      final mock = MkWire()..next(MkAnswer.text(200, 'kept'));
+      final api = Api(base: base, wire: mock).through(CachingWire.decorator());
+      await api.get('x');
+      final token = CancelToken()..cancel();
+      expect((await api.get('x', cancelToken: token)).failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('MemoryResponseStore with a limit of 0 or less keeps nothing', () {
+      for (final limit in [0, -1]) {
+        final store = MemoryResponseStore(maxEntries: limit)..write('a', DefaultResponse(status: 200));
+        expect(store.length, 0);
+        expect(store.read('a'), isNull);
+      }
+    });
+
+    test('MemoryResponseStore removes the least recently used response', () {
+      final store = MemoryResponseStore(maxEntries: 2);
+      final response = DefaultResponse(status: 200);
+      store
+        ..write('a', response)
+        ..write('b', response);
+      store.read('a');
+      store.write('c', response);
+      expect(store.length, 2);
+      expect(store.read('b'), isNull);
+      expect(store.read('a'), isNotNull);
+      expect(store.read('c'), isNotNull);
+      expect(MemoryResponseStore(maxEntries: null).maxEntries, isNull);
+    });
+
+    test('FcWire keeps bodies apart for each host and each token', () async {
+      final dir = await Directory.systemTemp.createTemp('treble-fc');
+      final cache = FcCache(path: dir.path);
+      Future<String?> get(String uri, MkWire wire, {String token = 'a'}) async => (await Request(
+        uri: Uri.parse(uri),
+        headers: Headers.of({'Authorization': 'Bearer $token'}),
+        wire: wire,
+      ).through(FcWire.decorator(cache: cache)).fetch()).valueOrNull?.text.valueOrNull;
+      expect(await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'one'))), 'one');
+      expect(await get('https://two.test/d', MkWire()..next(MkAnswer.text(200, 'two'))), 'two');
+      expect(await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'other user')), token: 'b'), 'other user');
+      expect(await get('https://one.test/d', MkWire()), 'one');
+      final names = dir.listSync().map((f) => f.uri.pathSegments.last).toList();
+      expect(names.every((name) => RegExp(r'^[0-9a-f]{32}$').hasMatch(name)), isTrue);
+      expect(names.any((name) => name.contains('Bearer')), isFalse);
+      await dir.delete(recursive: true);
+    });
+  });
+
   group('VerboseWire', () {
     test('hides secrets and cuts a long body', () async {
       final logs = <String>[];

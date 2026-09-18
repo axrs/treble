@@ -15,6 +15,8 @@
 - Add `ETagCachingWire`, which uses `ETag` and `If-None-Match`, and
   `LastModifiedCachingWire`, which uses `Last-Modified` and
   `If-Modified-Since`.
+- Internal: Test the caching wires: kept responses, 304 replies, session
+  headers, `no-store`, and flushes during a request.
 
 ## 0.3.0
 

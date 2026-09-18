@@ -60,6 +60,232 @@ void main() {
     });
   });
 
+  group('CachingWire', () {
+    test('uses a kept response for an equal GET request', () async {
+      container.next(MkAnswer.text(200, 'first'));
+      final store = MemoryResponseStore();
+      final request = Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through((origin) => CachingWire(origin, store: store));
+      expect(await body(request), 'first');
+      expect(await body(request), 'first');
+      expect(container.queries, 1);
+      expect(store.length, 1);
+    });
+
+    test('does not keep other methods or different requests', () async {
+      container
+        ..next(MkAnswer.text(200, 'a'))
+        ..next(MkAnswer.text(200, 'b'))
+        ..next(MkAnswer.text(200, 'c'))
+        ..next(MkAnswer.text(200, 'd'));
+      final store = MemoryResponseStore();
+      final get = Request(
+        uri: await start(),
+        wire: const HttpWire(),
+      ).through((origin) => CachingWire(origin, store: store));
+      final post = get.copyWith(method: HttpMethod.post);
+      expect(await body(post), 'a');
+      expect(await body(post), 'b');
+      expect(await body(get), 'c');
+      expect(
+        await body(get.copyWith(headers: Headers.of({'Accept': 'x/y'}))),
+        'd',
+      );
+      expect(container.queries, 4);
+    });
+
+    test(
+      'a request that matches the flush pattern empties the store',
+      () async {
+        container
+          ..next(MkAnswer.text(200, 'old'))
+          ..next(MkAnswer())
+          ..next(MkAnswer.text(200, 'new'));
+        final store = MemoryResponseStore();
+        final get = Request(uri: await start(), wire: const HttpWire()).through(
+          (origin) => CachingWire(origin, flush: RegExp('flush'), store: store),
+        );
+        expect(await body(get), 'old');
+        await get.copyWith(uri: get.uri.appendPath('flush'), method: HttpMethod.post).fetch();
+        expect(await body(get), 'new');
+      },
+    );
+
+    test('does not keep a failure', () async {
+      final store = MemoryResponseStore();
+      final token = CancelToken()..cancel();
+      await Request(
+        uri: Uri.parse('http://localhost/'),
+        wire: const FakeWire(),
+        cancelToken: token,
+      ).through((origin) => CachingWire(origin, store: store)).fetch();
+      expect(store.length, 0);
+    });
+
+    test('each wire has its own store by default', () async {
+      container
+        ..next(MkAnswer.text(200, 'one'))
+        ..next(MkAnswer.text(200, 'two'));
+      final home = await start();
+      final first = CachingWire(const HttpWire());
+      final second = CachingWire(const HttpWire());
+      expect(first.store, isNot(same(second.store)));
+      expect(await body(Request(uri: home, wire: first)), 'one');
+      expect(await body(Request(uri: home, wire: first)), 'one');
+      expect(await body(Request(uri: home, wire: second)), 'two');
+    });
+
+    test('does not give the cookie of one caller to the later callers', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(headers: Headers.of({'Set-Cookie': 'session=one', 'X-Kept': 'yes'}), body: utf8.encode('page')));
+      final caching = CachingWire.decorator();
+      Request request() => Request(uri: base, wire: mock).through(caching);
+      final first = (await request().fetch()).valueOrNull!;
+      final second = (await request().fetch()).valueOrNull!;
+      expect(first.headers.values('set-cookie'), ['session=one']);
+      expect(second.headers.values('set-cookie'), isEmpty);
+      expect(second.headers.values('x-kept'), ['yes']);
+      expect(second.text.valueOrNull, 'page');
+      expect(mock.queries, 1);
+    });
+
+    test('does not keep a response with Cache-Control: no-store', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(headers: Headers.of({'Cache-Control': 'private, NO-STORE'}), body: utf8.encode('one')))
+        ..next(MkAnswer.text(200, 'two'));
+      final caching = CachingWire.decorator();
+      Request request() => Request(uri: base, wire: mock).through(caching);
+      expect(await body(request()), 'one');
+      expect(await body(request()), 'two');
+      expect(await body(request()), 'two');
+      expect(mock.queries, 2);
+    });
+  });
+
+  group('ETagCachingWire and session data', () {
+    test('does not keep a cookie, and drops the kept version for no-store', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(headers: Headers.of({'ETag': '"1"', 'Set-Cookie': 'session=one'}), body: utf8.encode('v1')))
+        ..next(MkAnswer(status: 304, headers: Headers.of({'ETag': '"1"'})))
+        ..next(MkAnswer(headers: Headers.of({'ETag': '"2"', 'Cache-Control': 'no-store'}), body: utf8.encode('v2')))
+        ..next(MkAnswer.text(200, 'v3'));
+      final caching = ETagCachingWire.decorator();
+      Request request() => Request(uri: base, wire: mock).through(caching);
+      expect((await request().fetch()).valueOrNull?.headers.values('set-cookie'), ['session=one']);
+      final again = (await request().fetch()).valueOrNull!;
+      expect(again.text.valueOrNull, 'v1');
+      expect(again.headers.values('set-cookie'), isEmpty);
+      expect(await body(request()), 'v2');
+      expect(await body(request()), 'v3');
+      final queries = mock.takeAll(answer: anything).valueOrNull!;
+      expect(queries.last.headers.values('if-none-match'), isEmpty);
+    });
+  });
+
+  for (final (name, version, condition, make) in [
+    (
+      'ETagCachingWire',
+      'ETag',
+      'If-None-Match',
+      (Wire origin, ResponseStore? store) => ETagCachingWire(origin, store: store) as HeaderBasedCachingWire,
+    ),
+    (
+      'LastModifiedCachingWire',
+      'Last-Modified',
+      'If-Modified-Since',
+      (Wire origin, ResponseStore? store) => LastModifiedCachingWire(origin, store: store) as HeaderBasedCachingWire,
+    ),
+  ]) {
+    group(name, () {
+      const mark = 'Wed, 15 Nov 1995 04:58:08 GMT';
+      MkAnswer versioned(String text) => MkAnswer.text(
+        200,
+        text,
+      ).copyWith(headers: Headers.of({version: mark}));
+
+      test('uses the kept response when the server replies 304', () async {
+        container
+          ..next(versioned('Test body'))
+          ..next(MkAnswer(status: 304, reason: 'Not Modified'));
+        final store = MemoryResponseStore();
+        final request = Request(
+          uri: await start(),
+          wire: const HttpWire(),
+        ).through((origin) => make(origin, store));
+        expect(await body(request), 'Test body');
+        final second = (await request.fetch()).valueOrNull!;
+        expect(second.status, 200);
+        expect(second.text.valueOrNull, 'Test body');
+        expect(container.take().valueOrNull, hasHeader(condition, isEmpty));
+        expect(container.take().valueOrNull, hasHeader(condition, [mark]));
+      });
+
+      test('keeps the new response when the content changed', () async {
+        container
+          ..next(versioned('Body 1'))
+          ..next(versioned('Body 2'))
+          ..next(MkAnswer(status: 304));
+        final store = MemoryResponseStore();
+        final request = Request(
+          uri: await start(),
+          wire: const HttpWire(),
+        ).through((origin) => make(origin, store));
+        expect(await body(request), 'Body 1');
+        expect(await body(request), 'Body 2');
+        expect(await body(request), 'Body 2');
+        expect(container.queries, 3);
+      });
+
+      test('removes the kept response when the version is gone', () async {
+        container
+          ..next(versioned('Body'))
+          ..next(MkAnswer.text(200, 'Plain'))
+          ..next(MkAnswer.text(200, 'Again'));
+        final store = MemoryResponseStore();
+        final request = Request(
+          uri: await start(),
+          wire: const HttpWire(),
+        ).through((origin) => make(origin, store));
+        await request.fetch();
+        expect(await body(request), 'Plain');
+        expect(store.length, 0);
+        await request.fetch();
+        container
+          ..take()
+          ..take();
+        expect(container.take().valueOrNull, hasHeader(condition, isEmpty));
+      });
+
+      test('does not change other methods or conditional requests', () async {
+        container.next(versioned('x'), count: 2);
+        final store = MemoryResponseStore();
+        final request = Request(
+          uri: await start(),
+          wire: const HttpWire(),
+        ).through((origin) => make(origin, store));
+        await request.copyWith(method: HttpMethod.post).fetch();
+        await request.copyWith(headers: Headers.of({condition: 'mine'})).fetch();
+        expect(store.length, 0);
+        container.take();
+        expect(container.take().valueOrNull, hasHeader(condition, ['mine']));
+      });
+
+      test('the stores do not leak between wire instances', () async {
+        container.next(versioned('x'), count: 2);
+        final home = await start();
+        final first = make(const HttpWire(), null);
+        final second = make(const HttpWire(), null);
+        await Request(uri: home, wire: first).fetch();
+        await Request(uri: home, wire: second).fetch();
+        expect(first.store, isNot(same(second.store)));
+        container.take();
+        expect(container.take().valueOrNull, hasHeader(condition, isEmpty));
+      });
+    });
+  }
+
   group('FcWire', () {
     late Directory directory;
     late FcCache cache;
@@ -243,6 +469,209 @@ void main() {
       expect(written, everyElement(isTrue));
       expect(directory.listSync(), hasLength(1));
       expect(await cache.read('a'), hasLength(1));
+    });
+  });
+
+  group('decorator', () {
+    const origin = FakeWire();
+
+    test('makes each wire with the options', () {
+      bool never(Result<Response> result) => false;
+      final retry = RetryWire.decorator(attempts: 7, delay: Duration.zero, retryWhen: never)(origin) as RetryWire;
+      expect([retry.origin, retry.attempts, retry.delay, retry.retryWhen], [origin, 7, Duration.zero, never]);
+      final redirect = AutoRedirectingWire.decorator(maxRedirects: 2)(origin) as AutoRedirectingWire;
+      expect(redirect.maxRedirects, 2);
+      final limit = OneMinuteWire.decorator(limit: const Duration(seconds: 3))(origin) as OneMinuteWire;
+      expect(limit.limit, const Duration(seconds: 3));
+      final agent = UserAgentWire.decorator(agent: 'Test/1')(origin) as UserAgentWire;
+      expect(agent.agent, 'Test/1');
+      void log(Object? message) {}
+      final verbose = VerboseWire.decorator(log: log)(origin) as VerboseWire;
+      expect(verbose.log, log);
+    });
+
+    test('a caching decorator gives one store to each wire', () {
+      final caching = CachingWire.decorator(flush: 'x');
+      final first = caching(origin) as CachingWire;
+      final second = caching(origin) as CachingWire;
+      expect(first.store, same(second.store));
+      expect(first.flush, 'x');
+      final etag = ETagCachingWire.decorator();
+      expect((etag(origin) as ETagCachingWire).store, same((etag(origin) as ETagCachingWire).store));
+      final modified = LastModifiedCachingWire.decorator();
+      expect(
+        (modified(origin) as LastModifiedCachingWire).store,
+        same((modified(origin) as LastModifiedCachingWire).store),
+      );
+      final fc = FcWire.decorator(cache: FcCache(path: Directory.systemTemp.path));
+      expect((fc(origin) as FcWire).cache, same((fc(origin) as FcWire).cache));
+    });
+
+    test('requests through one caching decorator share the kept responses', () async {
+      container.next(MkAnswer.text(200, 'kept'), count: 5);
+      final request = Request(uri: await start(), wire: const HttpWire()).through(CachingWire.decorator());
+      expect(await body(request), 'kept');
+      expect(await body(request), 'kept');
+      expect(container.queries, 1);
+    });
+  });
+
+  group('HeaderBasedCachingWire', () {
+    test('a 304 reply updates the kept headers', () async {
+      var calls = 0;
+      final api = Api(
+        base: base,
+        wire: FakeWire.handler((_) {
+          calls++;
+          return calls == 1
+              ? Ok(
+                  DefaultResponse.text(
+                    status: 200,
+                    body: 'v',
+                    headers: Headers.of({'ETag': '"1"', 'Cache-Control': 'max-age=1', 'Content-Type': 'text/plain'}),
+                  ),
+                )
+              : Ok(
+                  DefaultResponse(
+                    status: 304,
+                    headers: Headers.of({'Cache-Control': 'max-age=99', 'Content-Length': '0', 'Content-Type': 'x/y'}),
+                  ),
+                );
+        }),
+      ).through(ETagCachingWire.decorator());
+      await api.get('a');
+      for (var i = 0; i < 2; i++) {
+        final hit = (await api.get('a')).valueOrNull!;
+        expect(hit.status, 200);
+        expect(hit.text.valueOrNull, 'v');
+        expect(hit.headers.values('cache-control'), ['max-age=99']);
+        expect(hit.headers.first('etag'), '"1"');
+        expect(hit.headers.first('content-type'), 'text/plain');
+        expect(hit.headers.contains('content-length'), isFalse);
+      }
+    });
+  });
+
+  group('the flush pattern', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('treble-fc-pattern'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    for (final (pattern, post, flushed) in <(Pattern, String, bool)>[
+      (RegExp(r'^/v1/users$'), 'users', true),
+      (RegExp(r'^/v1/users$'), 'users?notify=1', true),
+      (RegExp(r'users$'), 'users', true),
+      (RegExp(r'\?refresh=1$'), 'users?refresh=1', true),
+      (RegExp(r'\?'), 'users', false),
+      (RegExp(r'^/v1/users$'), 'users/7', false),
+    ]) {
+      for (final fc in [false, true]) {
+        test('$pattern ${flushed ? 'flushes' : 'does not flush'} for POST $post (${fc ? 'FcWire' : 'CachingWire'})',
+            () async {
+          var version = 0;
+          final origin = FakeWire.handler(
+            (request) async => Ok(DefaultResponse.text(status: 200, body: '${request.method.value} ${++version}')),
+          );
+          final decorator = fc
+              ? FcWire.decorator(flush: pattern, cache: FcCache(path: dir.path))
+              : CachingWire.decorator(flush: pattern);
+          final api = Api(base: Uri.parse('https://api.test/v1'), wire: origin).through(decorator);
+          // The kept response is of a path that the pattern does not match.
+          expect((await api.get('items')).valueOrNull?.text.valueOrNull, 'GET 1');
+          await api.post(post);
+          final after = (await api.get('items')).valueOrNull?.text.valueOrNull;
+          expect(after, flushed ? 'GET 3' : 'GET 1');
+        });
+      }
+    }
+  });
+
+  group('a request that started before a flush does not keep old data', () {
+    Wire server(List<String> version) => FakeWire.handler((request) async {
+      if (request.method == HttpMethod.get) {
+        final seen = version.single;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return Ok(DefaultResponse.text(status: 200, body: seen));
+      }
+      version[0] = 'new';
+      return Ok(DefaultResponse(status: 200));
+    });
+
+    Future<String?> run(Api api) async {
+      final slow = api.get('item');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await api.post('save');
+      expect((await slow).valueOrNull?.text.valueOrNull, 'old');
+      return (await api.get('item')).valueOrNull?.text.valueOrNull;
+    }
+
+    test('CachingWire', () async {
+      final api = Api(base: base, wire: server(['old'])).through(CachingWire.decorator(flush: RegExp('save')));
+      expect(await run(api), 'new');
+    });
+
+    test('FcWire', () async {
+      final dir = Directory.systemTemp.createTempSync('treble-fc-flush');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final api = Api(base: base, wire: server(['old'])).through(
+        FcWire.decorator(
+          flush: RegExp('save'),
+          cache: FcCache(path: dir.path),
+        ),
+      );
+      expect(await run(api), 'new');
+    });
+  });
+
+  group('a request that starts during a change does not keep old data', () {
+    // The server applies the change at the end of a slow POST. A GET that
+    // starts after the first flush, but before the change, gets old data.
+    Wire server(List<String> version) => FakeWire.handler((request) async {
+      if (request.method == HttpMethod.post) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        version[0] = 'new';
+        return Ok(DefaultResponse(status: 200));
+      }
+      return Ok(DefaultResponse.text(status: 200, body: version.single));
+    });
+
+    Future<String?> run(Api api) async {
+      final save = api.post('save');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect((await api.get('item')).valueOrNull?.text.valueOrNull, 'old');
+      await save;
+      return (await api.get('item')).valueOrNull?.text.valueOrNull;
+    }
+
+    test('CachingWire', () async {
+      final api = Api(base: base, wire: server(['old'])).through(CachingWire.decorator(flush: RegExp('save')));
+      expect(await run(api), 'new');
+    });
+
+    test('FcWire', () async {
+      final dir = Directory.systemTemp.createTempSync('treble-fc-change');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final api = Api(base: base, wire: server(['old'])).through(
+        FcWire.decorator(flush: RegExp('save'), cache: FcCache(path: dir.path)),
+      );
+      expect(await run(api), 'new');
+    });
+
+    test('CachingWire keeps the response of a GET that matches the flush pattern', () async {
+      var calls = 0;
+      final wire = FakeWire.handler((request) {
+        calls++;
+        return Ok(DefaultResponse.text(status: 200, body: 'v$calls'));
+      });
+      final store = MemoryResponseStore();
+      final request = Request(uri: base.replace(path: '/flush'), wire: wire)
+          .through(CachingWire.decorator(flush: RegExp('flush'), store: store));
+      expect(await body(request), 'v1');
+      expect(store.length, 1);
     });
   });
 
