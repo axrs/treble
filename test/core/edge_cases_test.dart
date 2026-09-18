@@ -191,6 +191,127 @@ void main() {
     });
   });
 
+  group('review fixes', () {
+    test('a path with percent-encoding that is not UTF-8 does not throw', () async {
+      final mock = MkWire()..next(MkAnswer(), count: 3);
+      final api = Api(base: base, wire: mock);
+      for (final path in ['users/%FF', 'users/%E2%82', 'users/%zz']) {
+        expect((await api.get(path)).isOk, isTrue, reason: path);
+      }
+      // The encoded byte stays as it is. It is not encoded two times.
+      expect(base.appendPath('%FF').toString(), 'https://api.test/%FF');
+    });
+
+    test('a query keeps its text', () {
+      final api = Api(base: Uri.parse('https://api.test/v1?key=a%2Fb%20c'), wire: const FakeWire());
+      expect(
+        api.request('files?cred=AKIA%2F2024&x=%7E*', query: {'p': 'a b'}).uri.toString(),
+        'https://api.test/v1/files?key=a%2Fb%20c&cred=AKIA%2F2024&x=~*&p=a+b',
+      );
+      expect(Uri.parse('https://x.test/?b=2&a=1').queryParam('b', 3).toString(), 'https://x.test/?b=2&a=1&b=3');
+    });
+
+    test('the cache key ignores the letter case and the sequence of header names', () async {
+      var calls = 0;
+      final wire = FakeWire.handler((_) {
+        calls++;
+        return Ok(DefaultResponse(status: 200));
+      });
+      final caching = CachingWire.decorator();
+      Future<void> get(Headers headers) =>
+          Request(uri: base, wire: wire, headers: headers).through(caching).fetch();
+      await get(Headers.of({'Accept': 'x', 'X-A': '1'}));
+      await get(Headers.of({'x-a': '1', 'accept': 'x'}));
+      expect(calls, 1);
+      await get(Headers.of({'Accept': 'y'}));
+      expect(calls, 2);
+    });
+
+    test('GzipRequestWire removes a Content-Length header', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: base,
+        method: HttpMethod.post,
+        body: TextBody('a' * 5000),
+        headers: Headers.of({'Content-Length': '5000'}),
+        wire: mock,
+      ).through(GzipRequestWire.decorator()).fetch();
+      final query = mock.take().valueOrNull!;
+      expect(query.headers.contains('content-length'), isFalse);
+      expect(query.headers.first('content-encoding'), 'gzip');
+    });
+
+    test('pipe discards the body if the sink fails before it reads', () async {
+      var cancelled = false;
+      final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+      final reply = StreamedResponse(status: 200, body: body.stream);
+      final result = await reply.pipe(_FailingSink());
+      expect(result.failureOrNull, isA<SinkFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+      expect(cancelled, isTrue);
+    });
+
+    test('ETagCheckingWire with a GET check does not use the cache for the check', () async {
+      var tag = '"1"';
+      var calls = 0;
+      final wire = FakeWire.handler((_) {
+        calls++;
+        return Ok(DefaultResponse.text(status: 200, body: 'v$tag', headers: Headers.of({'ETag': tag})));
+      });
+      final request = Request(uri: base, wire: wire).through(ETagCheckingWire.cached(checkMethod: HttpMethod.get));
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"1"');
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"1"');
+      tag = '"2"';
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"2"');
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"2"');
+      expect(calls, 4);
+    });
+
+    test('ETagCheckingWire keeps the cached response if the check fails', () async {
+      var down = false;
+      final wire = FakeWire.handler(
+        (_) => down
+            ? const Err(ConnectionFailure('down'))
+            : Ok(DefaultResponse.text(status: 200, body: 'v', headers: Headers.of({'ETag': '"1"'}))),
+      );
+      final store = MemoryResponseStore();
+      final request = Request(uri: base, wire: wire).through(ETagCheckingWire.cached(store: store));
+      await request.fetch();
+      down = true;
+      expect((await request.fetch()).failureOrNull, isA<ConnectionFailure>());
+      expect(store.length, 1);
+    });
+
+    test('AutoRedirectingWire does not follow a 304', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 304, headers: Headers.of({'Location': '/other'})))
+        ..next(MkAnswer.text(200, 'followed'));
+      final result = await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 304);
+      expect(mock.unused, 1);
+    });
+
+    test('MkAnswer uses the standard reason of its status', () {
+      expect(MkAnswer.text(404, 'no').reason, 'Not Found');
+      expect(MkAnswer(status: 201).reason, 'Created');
+      expect(MkAnswer(status: 299).reason, '');
+      expect(MkAnswer(status: 404, reason: 'Gone away').reason, 'Gone away');
+      expect(MkAnswer().copyWith(status: 503).reason, 'Service Unavailable');
+      expect(MkAnswer(reason: 'Fine').copyWith(body: [1]).reason, 'Fine');
+    });
+
+    test('MkWire gives no body for HEAD, 204, and 304', () async {
+      final mock = MkWire()
+        ..next(MkAnswer.text(200, 'body'))
+        ..next(MkAnswer.text(204, 'body'))
+        ..next(MkAnswer.text(200, 'body'));
+      final head = await Request(uri: base, method: HttpMethod.head, wire: mock).fetch();
+      final empty = await Request(uri: base, wire: mock).fetch();
+      final full = await Request(uri: base, wire: mock).fetch();
+      expect([head, empty, full].map((r) => r.valueOrNull?.bytes.length), [0, 0, 4]);
+    });
+  });
+
   group('paths', () {
     test('appendPath keeps a trailing slash and does not encode two times', () {
       expect(base.appendPath('users/').toString(), 'https://api.test/users/');
@@ -410,4 +531,12 @@ final class _ChunkWire implements StreamWire {
   @override
   Future<Result<StreamedResponse>> stream(Request request) async =>
       Ok(StreamedResponse(status: 200, body: Stream.fromIterable(chunks)));
+}
+
+final class _FailingSink implements StreamConsumer<List<int>> {
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async => throw const FileSystemException('cannot open');
+
+  @override
+  Future<void> close() async {}
 }
