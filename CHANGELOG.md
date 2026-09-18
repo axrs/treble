@@ -17,6 +17,8 @@
   `If-Modified-Since`.
 - Internal: Test the caching wires: kept responses, 304 replies, session
   headers, `no-store`, and flushes during a request.
+- Add `ETagCheckingWire`, which sends a `HEAD` request to check the `ETag`
+  of a response in the store of a `CachingWire` before it uses it.
 
 ## 0.3.0
 

@@ -10,6 +10,7 @@ export 'src/wire/body_limit_wire.dart';
 export 'src/wire/caching_wire.dart';
 export 'src/wire/cookie_optimizing_wire.dart';
 export 'src/wire/etag_caching_wire.dart';
+export 'src/wire/etag_checking_wire.dart';
 export 'src/wire/gzip_request_wire.dart';
 export 'src/wire/header_based_caching_wire.dart';
 export 'src/wire/last_modified_caching_wire.dart';
