@@ -62,8 +62,40 @@ await pool.close();
 ## Share connections in a long-lived app
 
 A new client opens a new TCP connection, and HTTPS adds a TLS handshake.
-Share one client to use open connections again. Make the shared client
-when the app starts, and close it when the app stops.
+Share one client to use open connections again. Make one API object when
+the app starts, and close it when the app stops.
+
+```dart
+final class ApiClient {
+  ApiClient(Uri home)
+    : _pool = SharedClient(
+        create: () => pooledClient(
+          maxConnectionsPerHost: 4,
+          idleTimeout: const Duration(seconds: 30),
+          connectTimeout: const Duration(seconds: 5),
+        ),
+      ) {
+    _api = Api(base: home, wire: HttpWire(client: _pool.client))
+        .through(UserAgentWire.decorator(agent: 'Example/1.0'))
+        .through(ETagCachingWire.decorator())
+        .through(RetryWire.decorator(attempts: 2));
+  }
+
+  final SharedClient _pool;
+  late final Api _api;
+
+  Future<Result<String>> get(String path) =>
+      _api.get(path).andThen((r) => r.rest.assertSuccess()).andThen((r) => r.text);
+
+  Future<void> close() => _pool.close();
+}
+```
+
+Each call uses the same `Api`. Thus all calls share these items:
+
+- The pooled client and its open connections.
+- The store of the caching decorator.
+- The options of each wire.
 
 On a local server, the example gives these results:
 
@@ -77,7 +109,7 @@ On a local server, the example gives these results:
 
 | File | Contents |
 | --- | --- |
-| `example/shared_pool_example.dart` | A shared pool and a count of connections. |
+| `example/shared_pool_example.dart` | A shared pool, a long-lived `ApiClient`, and a count of connections. |
 
 Run an example from this directory, for example
 `dart run example/shared_pool_example.dart`.

@@ -28,6 +28,8 @@
   after a redirect.
 - Internal: Test `TokenAuthWire` and `TokenCache`: a refresh after a 401,
   requests at the same time, and redirects to a different origin.
+- Internal: Describe the wires, their order, `ETagCheckingWire`, and
+  `TokenAuthWire` in the README.
 
 ## 0.3.0
 

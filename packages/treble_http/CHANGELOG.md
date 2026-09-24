@@ -5,6 +5,8 @@
 - `package:treble_http/treble_http.dart` now also exports
   `package:treble/wires.dart`.
 - Internal: Test a stream through `RetryWire`.
+- Internal: Add a long-lived `ApiClient` with wires to the shared pool
+  example and the README.
 
 ## 0.2.0
 

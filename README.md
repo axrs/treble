@@ -56,6 +56,242 @@ final status = await request.fetch().map((r) => r.status).valueOr(0);
 `text` uses the charset of the `Content-Type` header. The default is UTF-8.
 Use `Request.stream` to read a large body as it arrives.
 
+## Add wires
+
+Each wire wraps the wires before it. The last wire that you add gets the
+request first.
+
+```dart
+import 'package:treble_http/treble_http.dart';
+
+final request = Request(uri: Uri.parse('https://example.com'), wire: const HttpWire())
+    .through(UserAgentWire.decorator(agent: 'MyApp/1.0'))
+    .through(ETagCachingWire.decorator())
+    .through(RetryWire.decorator(attempts: 5));
+```
+
+A wire that has no options is a tear-off, for example `BasicAuthWire.new`.
+A wire that has options has a static `decorator` method. It returns a
+`WireDecorator` with these options. You can also write the function
+yourself, for example `(origin) => RetryWire(origin, attempts: 5)`.
+
+| Wire | Function |
+| --- | --- |
+| `UserAgentWire` | Adds a `User-Agent` header. |
+| `BasicAuthWire` | Adds basic authentication from the URI. |
+| `TokenAuthWire` | Adds a token, and gets a new token after a 401 reply. |
+| `VerboseWire` | Writes requests and results to a log function. It hides credentials and cuts long bodies. |
+| `RetryWire` | Sends again after a failure or a 5xx status. Set `retryWhen` to change the rule. |
+| `OneMinuteWire` | Stops a request after a time limit. |
+| `GzipRequestWire` | Compresses each large request body with gzip. |
+| `AutoRedirectingWire` | Follows redirects. A 303 changes to `GET`. A redirect to a different origin removes credentials. |
+| `CookieOptimizingWire` | Puts all cookies into one header. |
+| `CachingWire` | Keeps successful `GET` responses in a store. |
+| `ETagCachingWire` | Uses `ETag` and `If-None-Match`. |
+| `ETagCheckingWire` | Sends a `HEAD` request to check the `ETag` of a cached response. |
+| `LastModifiedCachingWire` | Uses `Last-Modified` and `If-Modified-Since`. |
+| `FcWire` (`io.dart`) | Keeps `GET` bodies in files, by URI and headers. |
+| `TrustedWire` (`io.dart`) | Accepts each TLS certificate. Use it only for tests. |
+
+`fetch` makes new wires for each call. The `decorator` method of a caching
+wire creates one store, and each wire from that decorator uses it. Thus
+requests that use one decorator share the kept responses. If you write the
+function yourself, supply a store to keep the data between calls.
+
+### The order of the wires
+
+The transport, for example `HttpWire`, is the inner wire. Each call to
+`through` wraps the wires before it in a new wire. Thus the request goes
+in from the last wire that you add to the transport. The result comes out
+in the opposite order, from the transport to the last wire.
+
+```dart
+final api = Api(base: home, wire: const HttpWire())
+    .through(BodyLimitWire.decorator(maxBytes: 10 * 1024 * 1024)) // added first: inside
+    .through(CachingWire.decorator())
+    .through(TokenAuthWire.decorator(token: tokens.token)); // added last: outside
+```
+
+```mermaid
+sequenceDiagram
+    participant Caller as Caller (fetch)
+    participant Token as TokenAuthWire (added last)
+    participant Cache as CachingWire
+    participant Limit as BodyLimitWire (added first)
+    participant Http as HttpWire (transport)
+    participant Server
+
+    Caller->>Token: Request
+    Token->>Cache: Request + Authorization header
+    alt the store has the response
+        Cache-->>Token: kept Response
+    else the store does not have it
+        Cache->>Limit: Request + Authorization header
+        Limit->>Http: Request + Authorization header
+        Http->>Server: HTTP request
+        Server-->>Http: HTTP response
+        Http-->>Limit: Response
+        Limit-->>Cache: Response, or BodyTooLargeFailure
+        Cache-->>Token: result (the store keeps a 2xx Response)
+    end
+    Token-->>Caller: Ok(Response) or Err(failure)
+```
+
+Each wire can change the request on the way in, and the result on the way
+out. A wire can also give a result without a call to the wire inside it,
+for example `CachingWire` with a kept response. Some wires call the wire
+inside them more than one time: `RetryWire` for each attempt,
+`AutoRedirectingWire` for each redirect, and `TokenAuthWire` after a 401
+reply.
+
+The wires of an `Api` go to each of its requests. A wire that you add to
+that request with `Request.through` wraps the wires of the `Api`. Thus it
+gets the request first. `Request.stream` uses the same order.
+
+The order of the wires is important in two cases:
+
+- Add each wire that adds credentials, for example `TokenAuthWire` or
+  `BasicAuthWire`, after each caching wire (`CachingWire`,
+  `ETagCachingWire`, `LastModifiedCachingWire`, `ETagCheckingWire`, and
+  `FcWire`). A caching wire makes its key from the headers that the request
+  has when it gets to the wire. If the token wire is inside the caching
+  wire, the key has no token, and different users get the same response.
+- Add `BodyLimitWire` before each caching wire. A caching wire reads the
+  full body into memory. If `BodyLimitWire` wraps a caching wire, the limit
+  applies only after the body is in memory.
+
+```dart
+final api = Api(base: home, wire: const HttpWire())
+    .through(BodyLimitWire.decorator(maxBytes: 10 * 1024 * 1024))
+    .through(CachingWire.decorator())
+    .through(TokenAuthWire.decorator(token: tokens.token, refresh: tokens.refresh));
+```
+
+A wire of your own can return a failure of your own. Extend `HttpFailure`.
+Set `retryable` to `true` if `RetryWire` must send the request again.
+
+`RetryWire` sends again each method, also `POST` and `PATCH`. A failure or
+a 5xx reply does not show if the server did the work. For example, the
+server can save a payment and then fail to reply. Then a new attempt can do
+the work two times. Decide for each request. Add the wire only to requests
+that are safe to send again. Or give the request an `Idempotency-Key`
+header that lets the server find a repeated request.
+
+```dart
+final reads = api.through(RetryWire.decorator());
+final orders = await reads.get('orders');
+
+// A payment is not safe to send again. Send it without RetryWire.
+final payment = await api.post(
+  'payments',
+  body: JsonBody({'amount': 5}),
+  headers: Headers.of({'Idempotency-Key': key}),
+);
+```
+
+By default, `RetryWire` sends again after a status of 500 or more. Each
+attempt makes the caller wait. Set `retryWhen` to select the results that
+the wire retries. This example retries a 503 and a 429 only:
+
+```dart
+final request = Request(uri: Uri.parse('https://example.com'), wire: const HttpWire()).through(
+  RetryWire.decorator(
+    retryWhen: (result) => switch (result) {
+      Ok(value: Response(status: 503 || 429)) => true,
+      Ok() => false,
+      Err(:final failure) => failure.retryable,
+    },
+  ),
+);
+```
+
+```dart
+final class RateLimitFailure extends HttpFailure {
+  const RateLimitFailure(this.retryAfter)
+    : super('The server refused the request rate.');
+
+  final Duration retryAfter;
+
+  @override
+  bool get retryable => true;
+}
+```
+
+The set of failures is open. Thus a `switch` on a failure must have a
+default case.
+
+### Check a cached response
+
+A `CachingWire` keeps a response with no time limit. To check that the
+server did not change the resource, add `ETagCheckingWire.cached`. It adds
+a `CachingWire` and an `ETagCheckingWire` that share one store.
+
+```dart
+final api = Api(base: home, wire: const HttpWire())
+    .through(ETagCheckingWire.cached());
+```
+
+For a cached `GET` response, the wire sends a `HEAD` request first. If the
+reply has the same `ETag`, the wire returns the cached response. Otherwise,
+it sends the `GET` request, and the cache keeps the new response. Set
+`checkMethod` to use a different method for the check.
+
+If the check or the request fails, or the server replies with a status of
+500 or more, the wire returns that result and keeps the cached response.
+The next request checks it again.
+
+The wire cannot check a cached response with no `ETag`. Thus it sends the
+`GET` request again. Use `ETagCachingWire` for a server that replies to
+`If-None-Match` with status 304. That needs one request in place of two.
+
+### Send an access token
+
+`TokenAuthWire` adds `Authorization: Bearer <token>` to each request. If the
+server replies with status 401, the wire gets a new token and sends the
+request again, one time.
+
+A `TokenCache` keeps one token for all requests. If many requests need a
+token at the same time, the cache gets it one time only. After parallel 401
+replies, the cache gets one new token for all requests.
+
+```dart
+final tokens = TokenCache(fetch: () => login());
+final api = Api(base: Uri.parse('https://example.com/v1'), wire: const HttpWire())
+    .through(TokenAuthWire.decorator(token: tokens.token, refresh: tokens.refresh));
+
+Future<Result<String>> login() => Api(base: Uri.parse('https://auth.example.com'), wire: const HttpWire())
+    .post('token', body: FormBody().param('grant_type', 'client_credentials'))
+    .andThen((r) => r.rest.assertStatus(200))
+    .andThen(
+      (r) => r.json.decode(
+        (json) => switch (json) {
+          {'access_token': final String token} => Ok(token),
+          _ => const Err<String>(AuthFailure('The reply has no token.')),
+        },
+      ),
+    );
+```
+
+For an API key in a different header, set `header` and an empty `scheme`:
+
+```dart
+api.through(TokenAuthWire.decorator(token: () => Ok(apiKey), header: 'X-Api-Key', scheme: ''));
+```
+
+If the token function gives a failure, for example an `AuthFailure`, the
+request returns that failure and the wire sends nothing.
+
+`TokenCache` is safe for all interleavings of `token`, `refresh`, and
+`clear` in one isolate:
+
+- Call `clear` when the user logs out. A fetch that started before `clear`
+  does not keep its token, and later calls do not wait for it.
+- A `fetch` function that sends its request through the same cache gets an
+  `AuthFailure`. It does not wait for itself.
+- A fetch that takes longer than `timeout` (default 30 seconds) gives an
+  `AuthFailure`. The next call fetches again.
+- Isolates do not share memory. Each isolate has its own cache and token.
+
 ## Cancel a request
 
 ```dart
