@@ -22,6 +22,10 @@
 - Internal: Test `ETagCheckingWire`, and more edge cases of the wires.
 - Add `TokenCache`, which keeps one access token for many requests. It
   calls its `fetch` function one time for requests at the same time.
+- Add `TokenAuthWire`, which adds an access token to each request. With a
+  `refresh` function, it gets a new token after a 401 reply and sends the
+  request again one time. It does not send the token to a different origin
+  after a redirect.
 
 ## 0.3.0
 
