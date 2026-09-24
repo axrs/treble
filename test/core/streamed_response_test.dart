@@ -205,6 +205,20 @@ void main() {
   });
 
   group('Api.stream with wires', () {
+    test('passes through the wires that change the request', () async {
+      final mock = MkWire()..next(MkAnswer.text(200, 'ok'));
+      final logs = <Object?>[];
+      final api = Api(base: base, wire: mock)
+          .through(UserAgentWire.decorator(agent: 'Test/1'))
+          .through(TokenAuthWire.decorator(token: () => const Ok('t')))
+          .through(VerboseWire.decorator(log: logs.add));
+      final reply = (await api.stream('files/a')).valueOrNull!;
+      expect((await reply.read()).valueOrNull?.text.valueOrNull, 'ok');
+      final query = mock.take().valueOrNull!;
+      expect(query, allOf(hasHeader('user-agent', ['Test/1']), hasHeader('authorization', ['Bearer t'])));
+      expect(logs.last, contains('<stream>'));
+    });
+
     test('RetryWire discards the body of a 503 and sends again', () async {
       final wire = _ChunkWire(['done'], busy: 2);
       final api = Api(base: base, wire: wire).through(

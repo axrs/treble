@@ -87,6 +87,64 @@ void main() {
     });
   });
 
+  group('AutoRedirectingWire', () {
+    late MkWire mock;
+    late Api api;
+
+    setUp(() {
+      mock = MkWire();
+      api = Api(
+        base: base,
+        wire: mock,
+      ).through(AutoRedirectingWire.decorator()).through(TokenAuthWire.decorator(token: () => const Ok('secret')));
+    });
+
+    MkQuery last() => mock.takeAll(answer: anything).valueOrNull!.last;
+
+    test('removes credentials for a redirect to a different origin', () async {
+      mock
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})), condition: hasPath('/a'))
+        ..next(MkAnswer());
+      await api.get('a', headers: Headers.of({'Cookie': 'id=1'}));
+      final hop = last();
+      expect(hop.uri.host, 'other.test');
+      expect(hop, allOf(hasHeader('authorization', isEmpty), hasHeader('cookie', isEmpty)));
+    });
+
+    test('keeps credentials for a redirect to the same origin', () async {
+      mock
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})), condition: hasPath('/a'))
+        ..next(MkAnswer());
+      await api.get('a');
+      expect(last(), hasHeader('authorization', ['Bearer secret']));
+    });
+
+    test('a 303 reply changes a POST to a GET without a body', () async {
+      mock
+        ..next(MkAnswer(status: 303, headers: Headers.of({'Location': '/done'})), condition: hasPath('/post'))
+        ..next(MkAnswer());
+      await api.post('post', body: JsonBody({'a': 1}));
+      final hop = last();
+      expect(hop, allOf(hasMethod('GET'), hasPath('/done'), hasBodyBytes(isEmpty), hasHeader('content-type', isEmpty)));
+    });
+
+    test('a 307 reply keeps the method and the body', () async {
+      mock
+        ..next(MkAnswer(status: 307, headers: Headers.of({'Location': '/again'})), condition: hasPath('/post'))
+        ..next(MkAnswer());
+      await api.post('post', body: JsonBody({'a': 1}));
+      expect(last(), allOf(hasMethod('POST'), hasJson({'a': 1})));
+    });
+
+    test('a 303 reply can follow with a body that is not repeatable', () async {
+      mock
+        ..next(MkAnswer(status: 303, headers: Headers.of({'Location': '/done'})), condition: hasPath('/upload'))
+        ..next(MkAnswer.text(200, 'done'));
+      final result = await api.post('upload', body: StreamBody(Stream.value([1])));
+      expect(result.valueOrNull?.text.valueOrNull, 'done');
+    });
+  });
+
   group('caching wires', () {
     test('CachingWire does not keep a failure', () async {
       final mock = MkWire()
@@ -328,6 +386,121 @@ void main() {
         'page': ['2'],
         'tag': ['a', 'b'],
       });
+    });
+  });
+
+  group('bug fixes', () {
+    test('an inner token wire does not add its token to a different origin', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})), condition: hasPath('/a'))
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://api.test/b'})), condition: hasPath('/x'))
+        ..next(MkAnswer());
+      await Api(base: base, wire: mock)
+          .through(TokenAuthWire.decorator(token: () => const Ok('secret')))
+          .through(AutoRedirectingWire.decorator())
+          .get('a');
+      final queries = mock.takeAll(answer: anything).valueOrNull!;
+      expect(queries.map((q) => q.headers.first('authorization')), ['Bearer secret', null, 'Bearer secret']);
+      expect(queries[1].uri.host, 'other.test');
+    });
+
+    test('a redirected request knows the first URI', () {
+      final first = Request(uri: base, wire: const FakeWire());
+      expect(first.isCrossOriginRedirect, isFalse);
+      final hop = first.copyWith(uri: Uri.parse('https://other.test'), redirectedFrom: () => base);
+      expect(hop.isCrossOriginRedirect, isTrue);
+      expect(hop.copyWith(uri: Uri.parse('https://API.test:443/x')).isCrossOriginRedirect, isFalse);
+    });
+
+    test('a TokenCache fetch does not run in the zone of the request', () async {
+      final key = Object();
+      Object? seen = 'not run';
+      final cache = TokenCache(
+        fetch: () {
+          seen = Zone.current[key];
+          return const Ok('t');
+        },
+      );
+      await runZoned(cache.token, zoneValues: {key: 'request zone'});
+      expect(seen, isNull);
+    });
+
+    test('a TokenCache fetch that throws gives an AuthFailure', () async {
+      final cache = TokenCache(fetch: () async => throw StateError('down'));
+      expect((await cache.token()).failureOrNull, isA<AuthFailure>());
+    });
+
+    test('a colon in a path is part of the path', () {
+      final api = Api(base: Uri.parse('https://api.test/v1'), wire: const FakeWire());
+      expect(api.request('files:search').uri.toString(), 'https://api.test/v1/files:search');
+      expect(api.request('v2:batch/x?a=1&a=2#top').uri.toString(), 'https://api.test/v1/v2:batch/x?a=1&a=2');
+      expect(api.request('x?q=a+b&bad=%zz&flag').uri.queryParametersAll, {
+        'q': ['a b'],
+        'bad': ['%zz'],
+        'flag': [''],
+      });
+    });
+
+    test('MkWire gives a failure for a body stream that fails', () async {
+      final mock = MkWire()..next(MkAnswer());
+      final result = await mock.send(
+        Request(
+          uri: base,
+          method: HttpMethod.post,
+          body: StreamBody(Stream.error(StateError('boom'))),
+          wire: mock,
+        ),
+      );
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+    });
+
+    test('MkWire gives status 500 for a condition that throws', () async {
+      final mock = MkWire()..next(MkAnswer(), condition: predicate((_) => throw StateError('bad')));
+      final response = (await Request(uri: base, wire: mock).fetch()).valueOrNull!;
+      expect(response.status, 500);
+      expect(response.text.valueOrNull, contains('bad'));
+    });
+
+    test('MkWire joins the values of one header, as a transport does', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(uri: base, wire: mock, headers: Headers.of({'X-List': ['a', 'b'], 'Cookie': ['a=1', 'b=2']})).fetch();
+      final query = mock.take().valueOrNull!;
+      expect(query, allOf(hasHeader('x-list', ['a, b']), hasHeader('cookie', ['a=1; b=2'])));
+    });
+
+    test('MkServerContainer replies 500 for a condition that throws, and does not hang', () async {
+      final container = MkServerContainer();
+      addTearDown(container.stop);
+      final home = (await container.start()).valueOrNull!;
+      container.next(MkAnswer(), condition: predicate((_) => throw StateError('bad')));
+      final result = await Request(
+        uri: home,
+        wire: const HttpWire(),
+        timeouts: const Timeouts(read: Duration(seconds: 5)),
+      ).fetch();
+      expect(result.valueOrNull?.status, 500);
+    });
+
+    test('MkServerContainer keeps a header value with a comma', () async {
+      final container = MkServerContainer();
+      addTearDown(container.stop);
+      final home = (await container.start()).valueOrNull!;
+      container.next(MkAnswer());
+      await Request(uri: home, wire: const HttpWire(), headers: Headers.of({'Accept': 'text/html, application/json'})).fetch();
+      expect(container.take().valueOrNull, hasHeader('accept', ['text/html, application/json']));
+    });
+
+    test('VerboseWire hides a header name in any letter case', () async {
+      final log = <Object?>[];
+      await Request(uri: base, wire: const FakeWire(), headers: Headers.of({'x-secret': 'tok'}))
+          .through((origin) => VerboseWire(origin, log: log.add, hidden: {'X-Secret'}))
+          .fetch();
+      expect(log.first, allOf(contains('<hidden>'), isNot(contains('tok'))));
+    });
+
+    test('FakeWire.copyWith with no response keeps the handler', () async {
+      final wire = FakeWire.handler((_) => Ok(DefaultResponse(status: 418))).copyWith();
+      expect((await Request(uri: base, wire: wire).fetch()).valueOrNull?.status, 418);
     });
   });
 

@@ -26,6 +26,8 @@
   `refresh` function, it gets a new token after a 401 reply and sends the
   request again one time. It does not send the token to a different origin
   after a redirect.
+- Internal: Test `TokenAuthWire` and `TokenCache`: a refresh after a 401,
+  requests at the same time, and redirects to a different origin.
 
 ## 0.3.0
 
