@@ -1,10 +1,10 @@
 ## Unreleased
 
+## 0.4.0
+
 - Add `AutoRedirectingWire`, which follows the redirects of a server. A 303
   reply, or a 301 or 302 reply to a `POST`, changes the method to `GET`. A
   redirect to a different origin removes the credential headers.
-- Internal: Test `AutoRedirectingWire`: the statuses, the method changes,
-  the credential headers, the limit, and a stream.
 - Add `CachingWire`, which keeps the responses of `GET` requests in a
   `ResponseStore` and uses them again. It does not keep a failure, a
   response with `Cache-Control: no-store`, or a `Set-Cookie` header. A
@@ -15,21 +15,14 @@
 - Add `ETagCachingWire`, which uses `ETag` and `If-None-Match`, and
   `LastModifiedCachingWire`, which uses `Last-Modified` and
   `If-Modified-Since`.
-- Internal: Test the caching wires: kept responses, 304 replies, session
-  headers, `no-store`, and flushes during a request.
 - Add `ETagCheckingWire`, which sends a `HEAD` request to check the `ETag`
   of a response in the store of a `CachingWire` before it uses it.
-- Internal: Test `ETagCheckingWire`, and more edge cases of the wires.
 - Add `TokenCache`, which keeps one access token for many requests. It
   calls its `fetch` function one time for requests at the same time.
 - Add `TokenAuthWire`, which adds an access token to each request. With a
   `refresh` function, it gets a new token after a 401 reply and sends the
   request again one time. It does not send the token to a different origin
   after a redirect.
-- Internal: Test `TokenAuthWire` and `TokenCache`: a refresh after a 401,
-  requests at the same time, and redirects to a different origin.
-- Internal: Describe the wires, their order, `ETagCheckingWire`, and
-  `TokenAuthWire` in the README.
 
 ## 0.3.0
 
