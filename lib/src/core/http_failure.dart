@@ -107,6 +107,16 @@ final class InvalidRequestFailure extends HttpFailure {
   const InvalidRequestFailure(super.message, {super.cause});
 }
 
+/// A failure because a wire did not send a request that does not use HTTPS.
+///
+/// `HttpsOnlyWire` and `PinnedWire` give this failure. The wire sent
+/// nothing. The failure is not [retryable], because a new attempt uses the
+/// same address.
+final class InsecureRequestFailure extends HttpFailure {
+  /// Creates a failure with [message].
+  const InsecureRequestFailure([super.message = 'The request does not use HTTPS.']) : super(cause: null);
+}
+
 /// A failure to decode data, for example UTF-8, JSON, or XML.
 final class DecodeFailure extends HttpFailure {
   /// Creates a failure with [message] and an optional [cause].

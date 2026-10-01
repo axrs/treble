@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add `InsecureRequestFailure`, the failure of a request that a wire did
+  not send because it does not use HTTPS. It is not retryable.
+
 ## 0.4.0
 
 - Add `AutoRedirectingWire`, which follows the redirects of a server. A 303
