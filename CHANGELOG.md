@@ -2,6 +2,9 @@
 
 - Add `InsecureRequestFailure`, the failure of a request that a wire did
   not send because it does not use HTTPS. It is not retryable.
+- Add `HttpsOnlyWire`, which refuses each request that does not use `https`
+  with an `InsecureRequestFailure` and sends nothing. Set `allowLoopback`
+  to also send `http` requests to this computer.
 
 ## 0.4.0
 

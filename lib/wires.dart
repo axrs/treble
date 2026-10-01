@@ -13,6 +13,7 @@ export 'src/wire/etag_caching_wire.dart';
 export 'src/wire/etag_checking_wire.dart';
 export 'src/wire/gzip_request_wire.dart';
 export 'src/wire/header_based_caching_wire.dart';
+export 'src/wire/https_only_wire.dart' hide runHttpsOnly;
 export 'src/wire/last_modified_caching_wire.dart';
 export 'src/wire/one_minute_wire.dart';
 export 'src/wire/response_store.dart' show MemoryResponseStore, ResponseStore;
