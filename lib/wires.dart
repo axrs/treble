@@ -1,7 +1,7 @@
 /// The wires that change how Treble sends a request.
 ///
-/// The `TrustedWire` and `FcWire` classes are in `io.dart`, because they
-/// need `dart:io`.
+/// The `TrustedWire`, `PinnedWire`, and `FcWire` classes are in `io.dart`,
+/// because they need `dart:io`.
 library;
 
 export 'src/wire/auto_redirecting_wire.dart';

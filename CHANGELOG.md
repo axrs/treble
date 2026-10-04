@@ -5,6 +5,9 @@
 - Add `HttpsOnlyWire`, which refuses each request that does not use `https`
   with an `InsecureRequestFailure` and sends nothing. Set `allowLoopback`
   to also send `http` requests to this computer.
+- Add `PinnedWire` in `package:treble/io.dart`. It trusts only the TLS
+  certificates that you pin, for each `dart:io` client that is made during
+  the request. `PinnedWire.httpClient` gives a pinned client to share.
 
 ## 0.4.0
 
