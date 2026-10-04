@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
+import 'package:treble/src/io/fc_cache.dart' show fcDefaultPath;
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
@@ -778,6 +779,44 @@ void main() {
         expect(served.valueOrNull?.text.valueOrNull, 'server');
       });
     }
+  });
+
+  group('FcCache default directory', () {
+    String path({bool linux = true, Map<String, String> environment = const {}, String separator = '/'}) =>
+        fcDefaultPath(linux: linux, environment: environment, temp: '/tmp', separator: separator);
+
+    test('on Linux, is in the cache directory of the user, not in the shared /tmp', () {
+      expect(
+        path(environment: {'XDG_CACHE_HOME': '/home/ann/.c', 'HOME': '/home/ann'}),
+        '/home/ann/.c/treble-fc-cache',
+      );
+      expect(path(environment: {'HOME': '/home/ann'}), '/home/ann/.cache/treble-fc-cache');
+    });
+
+    test('on Linux, ignores a variable that is not an absolute path', () {
+      expect(path(environment: {'XDG_CACHE_HOME': 'cache', 'HOME': '/home/ann'}), '/home/ann/.cache/treble-fc-cache');
+      expect(path(environment: {'XDG_CACHE_HOME': '', 'HOME': ''}), '/tmp/treble-fc-cache');
+      expect(path(), '/tmp/treble-fc-cache');
+    });
+
+    test('on a different system, is in the temporary directory of the user', () {
+      expect(path(linux: false, environment: {'HOME': '/Users/ann'}), '/tmp/treble-fc-cache');
+      expect(
+        fcDefaultPath(linux: false, environment: const {}, temp: r'C:\Temp', separator: r'\'),
+        r'C:\Temp\treble-fc-cache',
+      );
+    });
+
+    test('FcCache uses it', () {
+      final expected = fcDefaultPath(
+        linux: Platform.isLinux,
+        environment: Platform.environment,
+        temp: Directory.systemTemp.path,
+        separator: Platform.pathSeparator,
+      );
+      expect(FcCache().directory.path, expected);
+      expect(FcCache(path: 'own').directory.path, 'own');
+    });
   });
 
   group('FcCache.invalidate', () {

@@ -2,6 +2,10 @@
 
 - `AutoRedirectingWire` does not follow a redirect from `https` to `http`.
   It returns that reply. Set `allowDowngrade` to follow it.
+- The default directory of `FcCache` on Linux is now in the cache directory
+  of the user (`$XDG_CACHE_HOME` or `$HOME/.cache`), not in the shared
+  `/tmp`. There, a different user could make the directory first. An
+  existing default directory gets the mode `rwx------`.
 
 ## 0.5.0
 

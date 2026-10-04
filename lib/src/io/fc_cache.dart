@@ -29,8 +29,16 @@ import 'unique_suffix.dart';
 /// The cache does not change the mode of a directory that you give, if it
 /// exists already.
 ///
-/// The default directory is `treble-fc-cache` in the system temporary
-/// directory.
+/// The default directory is `treble-fc-cache` in a directory of the user:
+///
+/// - On Linux, the cache directory of the user: `$XDG_CACHE_HOME`, or
+///   `$HOME/.cache`. All users share the system temporary directory, `/tmp`.
+///   There, a different user can make the directory first, and then read
+///   and change its files. Without such a variable, for example in some
+///   services, the cache uses the system temporary directory.
+/// - On a different system, the system temporary directory. On Windows and
+///   macOS, it is a directory of the user. On Android and iOS, it is a
+///   directory of the app.
 ///
 /// The cache is mutable, because it changes the file system. Each operation
 /// is asynchronous, so that a large file does not stop the event loop.
@@ -49,8 +57,12 @@ final class FcCache {
     : _default = path == null,
       directory = Directory(
         path ??
-            '${Directory.systemTemp.path}${Platform.pathSeparator}'
-                'treble-fc-cache',
+            fcDefaultPath(
+              linux: Platform.isLinux,
+              environment: Platform.environment,
+              temp: Directory.systemTemp.path,
+              separator: Platform.pathSeparator,
+            ),
       );
 
   /// The directory that contains the files.
@@ -91,8 +103,8 @@ final class FcCache {
     if (mode & groupAndOthersWrite != 0) return false;
     // Only the owner can set the mode. The current mode changes nothing.
     if (!setMode(directory.path, mode)) return false;
-    // The default directory can exist with the mode of the system, often
-    // `rwxr-xr-x`. Make it private.
+    // An earlier version made the default directory with the mode of the
+    // system, often `rwxr-xr-x`. Make it private.
     if (_default && mode & groupAndOthers != 0) return setMode(directory.path, _privateDirectory);
     return true;
   }
@@ -228,6 +240,31 @@ final class FcCache {
     String hex(int value) => '${half(value >>> 32)}${half(value & 0xffffffff)}';
     return '${hex(first)}${hex(second)}';
   }
+}
+
+/// Returns the default directory of [FcCache].
+///
+/// On Linux ([linux] is `true`), the directory is in `XDG_CACHE_HOME`, or
+/// in `.cache` of `HOME`, from [environment]. The function uses a value only
+/// if it is an absolute path. Else, and on other systems, the directory is
+/// in [temp]. The public libraries do not export this function.
+String fcDefaultPath({
+  required bool linux,
+  required Map<String, String> environment,
+  required String temp,
+  required String separator,
+}) {
+  String? base;
+  if (linux) {
+    final cache = environment['XDG_CACHE_HOME'];
+    final home = environment['HOME'];
+    if (cache != null && cache.startsWith('/')) {
+      base = cache;
+    } else if (home != null && home.startsWith('/')) {
+      base = '$home/.cache';
+    }
+  }
+  return '${base ?? temp}${separator}treble-fc-cache';
 }
 
 /// Returns the object that [cache] shares with each [FcCache] of the same
