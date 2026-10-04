@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `AutoRedirectingWire` does not follow a redirect from `https` to `http`.
+  It returns that reply. Set `allowDowngrade` to follow it.
+
 ## 0.5.0
 
 - Add `InsecureRequestFailure`, the failure of a request that a wire did

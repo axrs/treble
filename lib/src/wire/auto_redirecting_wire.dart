@@ -42,13 +42,19 @@ import '../core/wire.dart';
 /// `https`, for example `myapp://callback?code=1`. It returns that reply, so
 /// that the caller can read its `Location` header.
 ///
+/// The wire also does not follow a redirect from `https` to `http`, and
+/// returns that reply. Without TLS, a person in the middle of the connection
+/// can read and change the next request and its body. Set
+/// [allowDowngrade] to follow such a redirect. To refuse each request
+/// without TLS, also the first one, add an `HttpsOnlyWire` inside this wire.
+///
 /// The wire does not follow a redirect that must send again a body that is
 /// not repeatable (see [RequestBody.repeatable]). It stops if the caller
 /// cancels the request.
 final class AutoRedirectingWire implements StreamWire {
   /// Creates a wire that sends through [origin] and follows a maximum of
   /// [maxRedirects] redirects.
-  const AutoRedirectingWire(this.origin, {this.maxRedirects = 5});
+  const AutoRedirectingWire(this.origin, {this.maxRedirects = 5, this.allowDowngrade = false});
 
   /// Returns a [WireDecorator] that makes an [AutoRedirectingWire] with
   /// these options.
@@ -56,14 +62,19 @@ final class AutoRedirectingWire implements StreamWire {
   /// ```dart
   /// request.through(AutoRedirectingWire.decorator(maxRedirects: 3));
   /// ```
-  static WireDecorator decorator({int maxRedirects = 5}) =>
-      (origin) => AutoRedirectingWire(origin, maxRedirects: maxRedirects);
+  static WireDecorator decorator({int maxRedirects = 5, bool allowDowngrade = false}) =>
+      (origin) => AutoRedirectingWire(origin, maxRedirects: maxRedirects, allowDowngrade: allowDowngrade);
 
   /// The wire that gets each request.
   final Wire origin;
 
   /// The maximum number of redirects to follow.
   final int maxRedirects;
+
+  /// Whether the wire follows a redirect from `https` to `http`.
+  ///
+  /// The default is `false`.
+  final bool allowDowngrade;
 
   @override
   Future<Result<Response>> send(Request request) => _follow(request, origin.send, (response) => response, (_) async {});
@@ -99,6 +110,9 @@ final class AutoRedirectingWire implements StreamWire {
       // (`myapp://callback?code=1`), is for the caller. Give it the reply.
       final scheme = resolved.scheme.toLowerCase();
       if (scheme != 'http' && scheme != 'https') break;
+      // A redirect from `https` to `http` removes TLS. Give the reply to the
+      // caller, unless the caller accepts the downgrade.
+      if (!allowDowngrade && scheme == 'http' && current.uri.scheme.toLowerCase() == 'https') break;
       final next = _next(current, resolved, response.status);
       if (identical(next.body, current.body) && !current.body.repeatable) break;
       await release(value);

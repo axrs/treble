@@ -84,7 +84,7 @@ yourself, for example `(origin) => RetryWire(origin, attempts: 5)`.
 | `RetryWire` | Sends again after a failure or a 5xx status. Set `retryWhen` to change the rule. |
 | `OneMinuteWire` | Stops a request after a time limit. |
 | `GzipRequestWire` | Compresses each large request body with gzip. |
-| `AutoRedirectingWire` | Follows redirects. A 303 changes to `GET`. A redirect to a different origin removes credentials. |
+| `AutoRedirectingWire` | Follows redirects. A 303 changes to `GET`. A redirect to a different origin removes credentials. It does not follow a redirect from `https` to `http`. |
 | `CookieOptimizingWire` | Puts all cookies into one header. |
 | `CachingWire` | Keeps successful `GET` responses in a store. |
 | `ETagCachingWire` | Uses `ETag` and `If-None-Match`. |

@@ -592,6 +592,45 @@ void main() {
       expect(mock.queries, 1);
     });
 
+    test('AutoRedirectingWire gives the reply of a redirect from https to http', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 307, headers: Headers.of({'Location': 'http://api.test/b'})))
+        ..next(MkAnswer());
+      final result = await Request(
+        uri: base,
+        method: HttpMethod.post,
+        body: const TextBody('secret'),
+        wire: mock,
+      ).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 307);
+      expect(mock.queries, 1);
+    });
+
+    test('AutoRedirectingWire follows a redirect from https to http if allowed', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'HTTP://api.test/b'})))
+        ..next(MkAnswer.text(200, 'plain'));
+      final result = await Request(
+        uri: base,
+        wire: mock,
+      ).through(AutoRedirectingWire.decorator(allowDowngrade: true)).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'plain');
+      mock.take();
+      expect(mock.take().valueOrNull?.uri.toString(), 'http://api.test/b');
+    });
+
+    test('AutoRedirectingWire follows a redirect from http to https', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 301, headers: Headers.of({'Location': 'https://api.test/b'})))
+        ..next(MkAnswer.text(200, 'secure'));
+      final result = await Request(
+        uri: Uri.parse('http://api.test/a'),
+        wire: mock,
+      ).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secure');
+      expect(mock.queries, 2);
+    });
+
     test('AutoRedirectingWire does not send the fragment of the Location', () async {
       final mock = MkWire()
         ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b#frag'})))
@@ -723,7 +762,7 @@ void main() {
         method: HttpMethod.post,
         body: const TextBody('secret'),
         wire: mock,
-      ).through(HttpsOnlyWire.new).through(AutoRedirectingWire.new).fetch();
+      ).through(HttpsOnlyWire.new).through(AutoRedirectingWire.decorator(allowDowngrade: true)).fetch();
       expect(result.failureOrNull, isA<InsecureRequestFailure>());
       expect(mock.queries, 1);
     });
