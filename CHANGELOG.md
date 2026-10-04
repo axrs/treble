@@ -8,6 +8,8 @@
 - Add `PinnedWire` in `package:treble/io.dart`. It trusts only the TLS
   certificates that you pin, for each `dart:io` client that is made during
   the request. `PinnedWire.httpClient` gives a pinned client to share.
+- Internal: Test `TrustedWire`, `HttpsOnlyWire`, and `PinnedWire` against a
+  local HTTPS server with test certificates.
 
 ## 0.4.0
 

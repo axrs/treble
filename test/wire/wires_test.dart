@@ -611,6 +611,421 @@ void main() {
       expect(mock.queries, 1);
     });
   });
+
+  group('TrustedWire', () {
+    late HttpServer secure;
+    late Uri secureHome;
+
+    setUp(() async {
+      final context = SecurityContext()
+        ..useCertificateChain('test/fixtures/cert.pem')
+        ..usePrivateKey('test/fixtures/key.pem');
+      secure = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        context,
+      );
+      secure.listen((request) {
+        request.response.write('secret');
+        unawaited(request.response.close());
+      });
+      secureHome = Uri.parse('https://127.0.0.1:${secure.port}/');
+    });
+
+    tearDown(() => secure.close(force: true));
+
+    test('a certificate that is not valid gives a failure', () async {
+      final result = await Request(uri: secureHome, wire: const HttpWire()).fetch();
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+    });
+
+    test('accepts a certificate that is not valid', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(TrustedWire.new).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secret');
+    });
+  });
+
+  group('HttpsOnlyWire', () {
+    Future<Result<Response>> send(String address, {bool allowLoopback = false, MkWire? wire}) => Request(
+      uri: Uri.parse(address),
+      wire: wire ?? (MkWire()..next(MkAnswer.text(200, 'sent'))),
+    ).through(HttpsOnlyWire.decorator(allowLoopback: allowLoopback)).fetch();
+
+    test('sends a request that uses https', () async {
+      final mock = MkWire()..next(MkAnswer.text(200, 'sent'));
+      final result = await send('HTTPS://api.test/a', wire: mock);
+      expect(result.valueOrNull?.text.valueOrNull, 'sent');
+      expect(mock.queries, 1);
+    });
+
+    test('refuses a request that uses http, and sends nothing', () async {
+      final mock = MkWire()..next(MkAnswer());
+      final result = await Request(
+        uri: Uri.parse('http://api.test/users'),
+        wire: mock,
+      ).through(HttpsOnlyWire.new).through(TokenAuthWire.decorator(token: () => const Ok('SECRET'))).fetch();
+      expect(result.failureOrNull, isA<InsecureRequestFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+      expect(mock.queries, 0);
+    });
+
+    test('refuses a stream that uses http', () async {
+      final mock = MkWire()..next(MkAnswer());
+      final result = await Request(uri: Uri.parse('http://api.test'), wire: mock).through(HttpsOnlyWire.new).stream();
+      expect(result.failureOrNull, isA<InsecureRequestFailure>());
+      expect(mock.queries, 0);
+    });
+
+    test('refuses http to this computer by default', () async {
+      final result = await send('http://localhost:8080/');
+      expect(result.failureOrNull, isA<InsecureRequestFailure>());
+    });
+
+    test('sends http to a loopback address if allowed', () async {
+      for (final address in [
+        'http://localhost:8080/',
+        'http://LocalHost/',
+        'http://127.0.0.1/',
+        'http://127.1.2.3:9000/',
+        'http://[::1]:8080/',
+        'http://[0:0:0:0:0:0:0:1]/',
+        'http://[::ffff:127.0.0.1]/',
+      ]) {
+        final result = await send(address, allowLoopback: true);
+        expect(result.valueOrNull?.text.valueOrNull, 'sent', reason: address);
+      }
+    });
+
+    test('refuses http to a different host, also if loopback is allowed', () async {
+      for (final address in [
+        'http://api.test/',
+        'http://api.localhost/',
+        'http://localhost.example.com/',
+        'http://128.0.0.1/',
+        'http://[::2]/',
+        'http://[::ffff:10.0.0.1]/',
+        'ftp://localhost/',
+      ]) {
+        final result = await send(address, allowLoopback: true);
+        expect(result.failureOrNull, isA<InsecureRequestFailure>(), reason: address);
+      }
+    });
+
+    test('refuses a redirect from https to http inside AutoRedirectingWire', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 307, headers: Headers.of({'Location': 'http://api.test/b'})))
+        ..next(MkAnswer());
+      final result = await Request(
+        uri: base,
+        method: HttpMethod.post,
+        body: const TextBody('secret'),
+        wire: mock,
+      ).through(HttpsOnlyWire.new).through(AutoRedirectingWire.new).fetch();
+      expect(result.failureOrNull, isA<InsecureRequestFailure>());
+      expect(mock.queries, 1);
+    });
+
+    test('isActive is true only while the wire sends', () async {
+      final markers = _Markers();
+      expect(HttpsOnlyWire.isActive, isFalse);
+      await Request(uri: base, wire: markers).through(HttpsOnlyWire.new).fetch();
+      expect(markers.httpsOnly, isTrue);
+      expect(markers.pinned, isFalse);
+      expect(HttpsOnlyWire.isActive, isFalse);
+      await Request(uri: base, wire: markers).fetch();
+      expect(markers.httpsOnly, isFalse);
+    });
+
+    test('isActive is true for each stream of the wire', () async {
+      final markers = _Markers();
+      await Request(uri: base, wire: markers).through(HttpsOnlyWire.new).stream();
+      expect(markers.httpsOnly, isTrue);
+    });
+  });
+
+  group('PinnedWire', () {
+    late HttpServer secure;
+    late Uri secureHome;
+    late int served;
+    List<int> fixture(String name) => File('test/fixtures/$name').readAsBytesSync();
+
+    setUp(() async {
+      served = 0;
+      final context = SecurityContext()
+        ..useCertificateChain('test/fixtures/cert.pem')
+        ..usePrivateKey('test/fixtures/key.pem');
+      secure = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        context,
+      );
+      secure.listen((request) {
+        served++;
+        request.response.write('secret');
+        unawaited(request.response.close());
+      });
+      secureHome = Uri.parse('https://127.0.0.1:${secure.port}/');
+    });
+
+    tearDown(() => secure.close(force: true));
+
+    test('accepts a server with a pinned certificate', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(PinnedWire.decorator(certificates: [fixture('cert.pem')])).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secret');
+    });
+
+    test('streams from a server with a pinned certificate', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through((origin) => PinnedWire(origin, certificates: [fixture('cert.pem')])).stream();
+      final text = await result.flatMap((reply) => reply.read());
+      expect(text.valueOrNull?.text.valueOrNull, 'secret');
+    });
+
+    test('accepts a server if one of the pins is its certificate', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(PinnedWire.decorator(certificates: [fixture('other_cert.pem'), fixture('cert.pem')])).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secret');
+    });
+
+    test('refuses a server whose certificate is not pinned, before it sends the request', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+        headers: Headers.of({'Authorization': 'Bearer SECRET'}),
+      ).through(PinnedWire.decorator(certificates: [fixture('other_cert.pem')])).fetch();
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+      expect(served, 0);
+    });
+
+    test('a TrustedWire that wraps it does not remove the pins', () async {
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(PinnedWire.decorator(certificates: [fixture('other_cert.pem')])).through(TrustedWire.new).fetch();
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+      expect(served, 0);
+    });
+
+    test('keeps a copy of the certificates', () async {
+      final bytes = fixture('cert.pem');
+      final decorator = PinnedWire.decorator(certificates: [bytes]);
+      bytes.fillRange(0, bytes.length, 0);
+      final result = await Request(uri: secureHome, wire: const HttpWire()).through(decorator).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secret');
+    });
+
+    test('refuses a request that uses http, and sends nothing', () async {
+      final mock = MkWire()..next(MkAnswer());
+      final result = await Request(
+        uri: Uri.parse('http://api.test'),
+        wire: mock,
+      ).through(PinnedWire.decorator(certificates: [fixture('cert.pem')])).fetch();
+      expect(result.failureOrNull, isA<InsecureRequestFailure>());
+      expect(mock.queries, 0);
+    });
+
+    test('gives a failure for pins that are not certificates, and sends nothing', () async {
+      final mock = MkWire()..next(MkAnswer());
+      for (final certificates in [
+        <List<int>>[],
+        [utf8.encode('not a certificate')],
+      ]) {
+        final result = await Request(
+          uri: base,
+          wire: mock,
+        ).through(PinnedWire.decorator(certificates: certificates)).fetch();
+        expect(result.failureOrNull, isA<InvalidRequestFailure>(), reason: '$certificates');
+      }
+      expect(mock.queries, 0);
+    });
+
+    test('sets isActive of PinnedWire and HttpsOnlyWire while it sends', () async {
+      final markers = _Markers();
+      final pins = PinnedWire.decorator(certificates: [fixture('cert.pem')]);
+      await Request(uri: base, wire: markers).through(pins).fetch();
+      expect(markers.pinned, isTrue);
+      expect(markers.httpsOnly, isTrue);
+      expect(PinnedWire.isActive, isFalse);
+      expect(HttpsOnlyWire.isActive, isFalse);
+    });
+
+    test('gives a failure if configure throws, and sends nothing', () async {
+      final result = await Request(uri: secureHome, wire: const HttpWire())
+          .through(
+            PinnedWire.decorator(
+              certificates: [fixture('cert.pem')],
+              configure: (_) => throw StateError('no key'),
+            ),
+          )
+          .fetch();
+      expect(result.failureOrNull, isA<InvalidRequestFailure>());
+      expect(result.failureOrNull?.cause, isA<StateError>());
+      expect(served, 0);
+    });
+
+    test('configure adds a client certificate', () async {
+      final context = SecurityContext()
+        ..useCertificateChain('test/fixtures/cert.pem')
+        ..usePrivateKey('test/fixtures/key.pem')
+        ..setTrustedCertificates('test/fixtures/cert.pem');
+      final mutual = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        context,
+        requestClientCertificate: true,
+      );
+      addTearDown(() => mutual.close(force: true));
+      mutual.listen((request) {
+        request.response.write(request.certificate?.subject ?? 'none');
+        unawaited(request.response.close());
+      });
+      Future<String?> fetch({void Function(SecurityContext context)? configure}) async {
+        final pins = PinnedWire.decorator(certificates: [fixture('cert.pem')], configure: configure);
+        final address = Uri.parse('https://127.0.0.1:${mutual.port}/');
+        final result = await Request(uri: address, wire: const HttpWire()).through(pins).fetch();
+        return result.valueOrNull?.text.valueOrNull;
+      }
+
+      expect(await fetch(), 'none');
+      final subject = await fetch(
+        configure: (context) {
+          context
+            ..useCertificateChain('test/fixtures/cert.pem')
+            ..usePrivateKey('test/fixtures/key.pem');
+        },
+      );
+      expect(subject, contains('localhost'));
+    });
+
+    test('refuses an HttpClient with a SecurityContext of its own, and sends nothing', () async {
+      for (final catches in [false, true]) {
+        final result = await Request(
+          uri: secureHome,
+          wire: _OwnContextWire(secureHome, catches: catches),
+        ).through(PinnedWire.decorator(certificates: [fixture('other_cert.pem')])).fetch();
+        expect(result.failureOrNull, isA<InvalidRequestFailure>(), reason: 'catches: $catches');
+        expect(result.failureOrNull?.message, contains('configure'));
+      }
+      expect(served, 0);
+    });
+
+    group('httpClient', () {
+      setUp(() {
+        HttpOverrides.global = _AcceptAll();
+        addTearDown(() => HttpOverrides.global = null);
+      });
+
+      Future<Object> get(HttpClient client) async {
+        try {
+          final response = await (await client.getUrl(secureHome)).close();
+          return await utf8.decodeStream(response);
+        } on Object catch (error) {
+          return error;
+        } finally {
+          client.close(force: true);
+        }
+      }
+
+      test('trusts only the pins, also under an HttpOverrides.global that accepts each certificate', () async {
+        // The global overrides make a plain client accept the server.
+        expect(await get(HttpClient()), 'secret');
+        final other = PinnedWire.httpClient(certificates: [fixture('other_cert.pem')]);
+        expect(await get(other.valueOrNull!), isA<HandshakeException>());
+        expect(served, 1);
+        final pinned = PinnedWire.httpClient(certificates: [fixture('cert.pem')]);
+        expect(await get(pinned.valueOrNull!), 'secret');
+      });
+
+      test('a PinnedWire ignores an HttpOverrides.global that accepts each certificate', () async {
+        final result = await Request(
+          uri: secureHome,
+          wire: const HttpWire(),
+        ).through(PinnedWire.decorator(certificates: [fixture('other_cert.pem')])).fetch();
+        expect(result.failureOrNull, isA<ConnectionFailure>());
+        expect(served, 0);
+      });
+
+      test('gives a failure for pins that are not valid, or a configure that throws', () {
+        expect(PinnedWire.httpClient(certificates: []).failureOrNull, isA<InvalidRequestFailure>());
+        expect(
+          PinnedWire.httpClient(certificates: [utf8.encode('not a certificate')]).failureOrNull,
+          isA<InvalidRequestFailure>(),
+        );
+        expect(
+          PinnedWire.httpClient(
+            certificates: [fixture('cert.pem')],
+            configure: (_) => throw StateError('no key'),
+          ).failureOrNull,
+          isA<InvalidRequestFailure>(),
+        );
+      });
+    });
+  });
+}
+
+/// A wire that records whether it runs inside the MITM wires.
+final class _Markers implements StreamWire {
+  bool? httpsOnly;
+  bool? pinned;
+
+  @override
+  Future<Result<Response>> send(Request request) async {
+    httpsOnly = HttpsOnlyWire.isActive;
+    pinned = PinnedWire.isActive;
+    return Ok(DefaultResponse(status: 200));
+  }
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async {
+    httpsOnly = HttpsOnlyWire.isActive;
+    pinned = PinnedWire.isActive;
+    return const Ok(StreamedResponse(status: 200, body: Stream.empty()));
+  }
+}
+
+/// A wire that sends with an `HttpClient` that has a `SecurityContext` of
+/// its own, which accepts each certificate.
+///
+/// If [catches] is `true`, the wire changes an error into a failure.
+final class _OwnContextWire implements Wire {
+  const _OwnContextWire(this.address, {required this.catches});
+
+  final Uri address;
+  final bool catches;
+
+  @override
+  Future<Result<Response>> send(Request request) async {
+    try {
+      final client = HttpClient(context: SecurityContext())..badCertificateCallback = (_, _, _) => true;
+      try {
+        final response = await (await client.getUrl(address)).close();
+        final bytes = await response.fold<List<int>>([], (all, part) => all..addAll(part));
+        return Ok(DefaultResponse(status: response.statusCode, bytes: bytes));
+      } finally {
+        client.close(force: true);
+      }
+    } on Object catch (error) {
+      if (!catches) rethrow;
+      return Err(ConnectionFailure('$error', cause: error));
+    }
+  }
+}
+
+/// Overrides that make each `HttpClient` accept each certificate.
+final class _AcceptAll extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)..badCertificateCallback = (_, _, _) => true;
 }
 
 final class _OneTimeBody extends RequestBody {
