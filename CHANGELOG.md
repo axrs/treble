@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.5.1
+
 - `AutoRedirectingWire` does not follow a redirect from `https` to `http`.
   It returns that reply. Set `allowDowngrade` to follow it.
 - The default directory of `FcCache` on Linux is now in the cache directory
