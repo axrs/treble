@@ -21,6 +21,12 @@ import '../core/wire.dart';
 /// a wire after it adds, for example the token of `TokenAuthWire`, does not
 /// go out without TLS.
 ///
+/// The wire cannot see a redirect that the client of the transport follows
+/// by itself. Such a redirect can go from `https` to `http`. Thus inside
+/// this wire, `HttpWire` and `DioWire` with `followRedirects: true` give an
+/// [InvalidRequestFailure] and send nothing (see [isActive]). Use
+/// `AutoRedirectingWire` to follow redirects.
+///
 /// ```dart
 /// final api = Api(base: home, wire: const HttpWire())
 ///     .through(HttpsOnlyWire.decorator())
@@ -63,7 +69,8 @@ final class HttpsOnlyWire implements StreamWire {
   ///
   /// A transport that can follow redirects by itself reads this value. These
   /// wires cannot check such a redirect. Thus the transport must not follow
-  /// it.
+  /// it. `HttpWire` and `DioWire` with `followRedirects: true` give an
+  /// [InvalidRequestFailure] if this value is `true`.
   static bool get isActive => Zone.current[_zoneKey] == true;
 
   @override

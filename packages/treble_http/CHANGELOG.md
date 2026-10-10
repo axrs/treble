@@ -7,6 +7,9 @@
 - Internal: Test a stream through `RetryWire`.
 - Internal: Add a long-lived `ApiClient` with wires to the shared pool
   example and the README.
+- Inside `HttpsOnlyWire` or `PinnedWire`, `HttpWire(followRedirects: true)`
+  gives an `InvalidRequestFailure` and sends nothing. The client can follow
+  a redirect from `https` to `http` that these wires cannot see.
 
 ## 0.2.0
 

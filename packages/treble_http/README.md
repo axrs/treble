@@ -58,6 +58,10 @@ await pool.close();
 - Each response is an `Ok`, also for a status of 400 or more.
 - The Treble `CancelToken` and `Timeouts.read` abort the request through
   `http.Abortable`. An `AbortableClient` stops the network activity.
+- Inside `HttpsOnlyWire` or `PinnedWire`, `followRedirects: true` gives an
+  `InvalidRequestFailure` and sends nothing, because the client can follow
+  a redirect from `https` to `http` that these wires cannot see. Use
+  `AutoRedirectingWire`.
 
 ## Share connections in a long-lived app
 

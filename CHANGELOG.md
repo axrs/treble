@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Internal: Document that a transport inside `HttpsOnlyWire` or
+  `PinnedWire` must not follow redirects by itself.
+
 ## 0.5.1
 
 - `AutoRedirectingWire` does not follow a redirect from `https` to `http`.

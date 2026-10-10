@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart' show HttpsOnlyWire;
 
 import 'abortable_client.dart';
 import 'body_encoder.dart';
@@ -59,6 +60,11 @@ final class HttpWire implements StreamWire {
   /// of the platform keeps some credential headers. For example, it keeps
   /// `X-Api-Key`. Use `AutoRedirectingWire` in place of this option. That
   /// wire removes the credentials. Also, the token wires see each redirect.
+  ///
+  /// The client also follows a redirect from `https` to `http`, which
+  /// `HttpsOnlyWire` and `PinnedWire` cannot see. Thus inside these wires
+  /// (see [HttpsOnlyWire.isActive]), a wire with this option gives an
+  /// [InvalidRequestFailure] and sends nothing.
   final bool followRedirects;
 
   @override
@@ -68,6 +74,7 @@ final class HttpWire implements StreamWire {
   Future<Result<StreamedResponse>> stream(Request request) async {
     final token = request.cancelToken;
     if (token?.isCancelled ?? false) return const Err(CancelledFailure());
+    if (followRedirects && HttpsOnlyWire.isActive) return const Err(_redirectsRefused);
     final abort = Completer<void>();
     _Signal? signal;
     var finished = false;
@@ -202,6 +209,13 @@ Headers _headers(http.BaseResponse reply) => Headers.of({
         ? reply.headersSplitValues[key] ?? [value]
         : value,
 });
+
+/// The failure of a transport with `followRedirects: true` inside an
+/// `HttpsOnlyWire` or a `PinnedWire`.
+const InvalidRequestFailure _redirectsRefused = InvalidRequestFailure(
+  'The client cannot follow redirects by itself inside HttpsOnlyWire or PinnedWire, because these wires cannot '
+  'check a redirect from https to http. Use AutoRedirectingWire in place of followRedirects.',
+);
 
 enum _Signal { cancel, timeout }
 

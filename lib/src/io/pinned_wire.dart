@@ -48,7 +48,9 @@ import '../wire/https_only_wire.dart';
 ///
 /// For a request that does not use `https`, the wire gives an
 /// [InsecureRequestFailure] and sends nothing, because a pin has no effect
-/// without TLS.
+/// without TLS. The wire also sets [HttpsOnlyWire.isActive]. Thus a
+/// transport that follows redirects by itself, which the wire cannot check,
+/// refuses to send.
 ///
 /// ## The clients that the wire protects
 ///

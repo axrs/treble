@@ -898,6 +898,28 @@ void main() {
       expect(HttpsOnlyWire.isActive, isFalse);
     });
 
+    test('a transport that follows redirects by itself sends nothing inside it', () async {
+      // The pins trust the certificate of the server. HttpsOnlyWire needs a
+      // TrustedWire for it.
+      for (final (decorator, trusted) in <(WireDecorator, bool)>[
+        (PinnedWire.decorator(certificates: [fixture('cert.pem')]), false),
+        (HttpsOnlyWire.decorator(), true),
+      ]) {
+        var request = Request(uri: secureHome, wire: const HttpWire(followRedirects: true));
+        if (trusted) request = request.through(TrustedWire.new);
+        final result = await request.through(decorator).fetch();
+        expect(result.failureOrNull, isA<InvalidRequestFailure>());
+        expect(result.failureOrNull?.message, contains('AutoRedirectingWire'));
+      }
+      expect(served, 0);
+      // Without these wires, the transport sends.
+      final result = await Request(
+        uri: secureHome,
+        wire: const HttpWire(followRedirects: true),
+      ).through(TrustedWire.new).fetch();
+      expect(result.valueOrNull?.text.valueOrNull, 'secret');
+    });
+
     test('gives a failure if configure throws, and sends nothing', () async {
       final result = await Request(uri: secureHome, wire: const HttpWire())
           .through(
