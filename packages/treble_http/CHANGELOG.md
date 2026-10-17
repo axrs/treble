@@ -1,20 +1,16 @@
 ## Unreleased
 
+## 0.2.1
+
 - `package:treble_http/io.dart` now also exports `package:treble/io.dart`.
-- Internal: Test `saveTo` with a large body over `HttpWire`.
 - `package:treble_http/treble_http.dart` now also exports
   `package:treble/wires.dart`.
-- Internal: Test a stream through `RetryWire`.
-- Internal: Add a long-lived `ApiClient` with wires to the shared pool
-  example and the README.
 - Inside `HttpsOnlyWire` or `PinnedWire`, `HttpWire(followRedirects: true)`
   gives an `InvalidRequestFailure` and sends nothing. The client can follow
   a redirect from `https` to `http` that these wires cannot see.
 - Inside `PinnedWire`, `HttpWire()` with no client always uses a `dart:io`
   client, also if `http.runWithClient` selects a different client. Only a
   `dart:io` client gets the pins.
-- Internal: Add examples of `TrustedWire` and of the protection against a
-  person in the middle, with a test of the second example.
 
 ## 0.2.0
 
