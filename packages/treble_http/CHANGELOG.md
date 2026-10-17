@@ -10,6 +10,9 @@
 - Inside `HttpsOnlyWire` or `PinnedWire`, `HttpWire(followRedirects: true)`
   gives an `InvalidRequestFailure` and sends nothing. The client can follow
   a redirect from `https` to `http` that these wires cannot see.
+- Inside `PinnedWire`, `HttpWire()` with no client always uses a `dart:io`
+  client, also if `http.runWithClient` selects a different client. Only a
+  `dart:io` client gets the pins.
 
 ## 0.2.0
 

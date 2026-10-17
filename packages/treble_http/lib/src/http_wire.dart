@@ -12,7 +12,10 @@ import 'own_client.dart';
 ///
 /// If [client] is `null`, the wire creates an [AbortableClient] for each
 /// request and closes it after it reads the response. If you supply a
-/// [client], you own it. The wire does not close it.
+/// [client], you own it. The wire does not close it. Inside a `PinnedWire`,
+/// a wire with no client always creates a `dart:io` client, also if
+/// `http.runWithClient` selects a different client. Only a `dart:io` client
+/// gets the pins.
 ///
 /// The cancel token and the read time limit abort the request through
 /// [http.Abortable]. An [AbortableClient] always stops its network activity.

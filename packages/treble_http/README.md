@@ -62,6 +62,9 @@ await pool.close();
   `InvalidRequestFailure` and sends nothing, because the client can follow
   a redirect from `https` to `http` that these wires cannot see. Use
   `AutoRedirectingWire`.
+- Inside `PinnedWire`, `HttpWire()` with no client always uses a `dart:io`
+  client, also if `http.runWithClient` selects a different client. Only a
+  `dart:io` client gets the pins.
 
 ## Share connections in a long-lived app
 

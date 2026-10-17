@@ -56,7 +56,10 @@ import '../wire/https_only_wire.dart';
 ///
 /// The wire has an effect only on a `dart:io` `HttpClient` that a client
 /// creates while the wire sends the request. For example, `HttpWire()` and
-/// `DioWire()` with no client create a new client for each request.
+/// `DioWire()` with no client create a new client for each request. Inside
+/// this wire, `HttpWire()` always uses a `dart:io` client, also if
+/// `http.runWithClient` selects a different client for the zone, for
+/// example a `CupertinoClient` (see [isActive]).
 ///
 /// The wire creates each such `HttpClient` itself, with a `SecurityContext`
 /// that has only the pins. Thus a different `HttpOverrides`, for example an
@@ -142,7 +145,9 @@ final class PinnedWire implements StreamWire {
   /// Whether the current code runs inside a [PinnedWire].
   ///
   /// A transport that can select a client that does not use `dart:io` reads
-  /// this value. Only a `dart:io` `HttpClient` gets the pins.
+  /// this value. Only a `dart:io` `HttpClient` gets the pins. For example,
+  /// `HttpWire()` then uses a `dart:io` client in place of the client of
+  /// `http.runWithClient`.
   static bool get isActive => Zone.current[_zoneKey] == true;
 
   /// The wire that receives the request.

@@ -2,6 +2,8 @@
 
 - Internal: Document that a transport inside `HttpsOnlyWire` or
   `PinnedWire` must not follow redirects by itself.
+- Internal: Document that `HttpWire()` uses a `dart:io` client inside
+  `PinnedWire`.
 
 ## 0.5.1
 
