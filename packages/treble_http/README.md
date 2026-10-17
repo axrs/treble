@@ -117,6 +117,8 @@ On a local server, the example gives these results:
 | File | Contents |
 | --- | --- |
 | `example/shared_pool_example.dart` | A shared pool, a long-lived `ApiClient`, and a count of connections. |
+| `example/trusted_wire_example.dart` | `TrustedWire` and a local HTTPS server with a self-signed certificate. |
+| `example/mitm_protection_example.dart` | `HttpsOnlyWire`, `PinnedWire`, and `AutoRedirectingWire` against a local person in the middle, and a shared client with pins. |
 
 Run an example from this directory, for example
 `dart run example/shared_pool_example.dart`.

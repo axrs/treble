@@ -292,6 +292,115 @@ request returns that failure and the wire sends nothing.
   `AuthFailure`. The next call fetches again.
 - Isolates do not share memory. Each isolate has its own cache and token.
 
+### Stop a person in the middle
+
+A person in the middle of the connection can read and change a request
+without TLS. With TLS, the transport checks the certificate of the server
+against the root certificates of the device. Two wires add more
+protection.
+
+`HttpsOnlyWire` refuses each request that does not use `https`. It gives an
+`InsecureRequestFailure` and sends nothing. Add it first, so that it wraps
+the transport. Then it also checks each redirect and each new attempt.
+Set `allowLoopback` to send `http` to `localhost`, `127.x.x.x`, or `::1`,
+for example to a development server.
+
+```dart
+final api = Api(base: Uri.parse('https://example.com/v1'), wire: const HttpWire())
+    .through(HttpsOnlyWire.decorator())
+    .through(AutoRedirectingWire.decorator())
+    .through(TokenAuthWire.decorator(token: tokens.token));
+```
+
+`AutoRedirectingWire` does not follow a redirect from `https` to `http`. It
+returns that reply. Set `allowDowngrade` to follow it.
+
+`PinnedWire` (`io.dart`) trusts only the certificates that you pin. Thus it
+also stops a person in the middle that has a certificate that the device
+trusts, for example from a root certificate that a user or a company
+added. Pin the certificate of the server, or of the authority that signed
+it. Pin more than one, for example also the next certificate, so that a
+new server certificate does not stop your app.
+
+```dart
+import 'dart:io';
+
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final pins = PinnedWire.decorator(certificates: [File('ca.pem').readAsBytesSync()]);
+final api = Api(base: Uri.parse('https://example.com/v1'), wire: const HttpWire()).through(pins);
+```
+
+The TLS handshake checks the pins before the client sends the request. A
+server that the pins do not trust gives a `ConnectionFailure`, and gets no
+part of the request. `PinnedWire` refuses a request without `https` with an
+`InsecureRequestFailure`.
+
+`HttpsOnlyWire` and `PinnedWire` cannot see a redirect that the client of
+the transport follows by itself. Such a redirect can go from `https` to
+`http`. Thus inside these wires, `HttpWire` with `followRedirects: true`
+gives an `InvalidRequestFailure` and sends nothing.
+Use `AutoRedirectingWire` to follow redirects.
+
+`PinnedWire` has an effect only on a client that the transport creates
+while it sends the request, for example `HttpWire()` with no client. Inside `PinnedWire`, `HttpWire()` always uses a `dart:io` client,
+also if `http.runWithClient` selects a different client, for example a
+`CupertinoClient`. `PinnedWire` does not protect a client that you supply.
+Give such a client the `HttpClient` of `PinnedWire.httpClient`:
+
+```dart
+// httpClient gives a failure only for certificates that are not valid.
+final pinned = PinnedWire.httpClient(certificates: [File('ca.pem').readAsBytesSync()]).valueOrNull!;
+final shared = SharedClient(create: () => abortableIoClient(pinned));
+final api = Api(base: Uri.parse('https://example.com/v1'), wire: HttpWire(client: shared.client));
+```
+
+`PinnedWire` and `PinnedWire.httpClient` create each `HttpClient` themselves.
+Thus an `HttpOverrides.global` of the app, or a `TrustedWire` that wraps
+`PinnedWire`, does not remove the pins. Do not add a `TrustedWire` inside
+it. To add a client certificate for mutual TLS, give a `configure`
+function. It receives the `SecurityContext` of the pins:
+
+```dart
+final pins = PinnedWire.decorator(
+  certificates: [File('ca.pem').readAsBytesSync()],
+  configure: (context) => context
+    ..useCertificateChain('client.pem')
+    ..usePrivateKey('client_key.pem'),
+);
+```
+
+If code inside `PinnedWire` creates an `HttpClient` with a
+`SecurityContext` of its own, `PinnedWire` cannot keep that context and the
+pins. Then the request gives an `InvalidRequestFailure` and sends nothing.
+
+The pins apply only to the requests that go through `PinnedWire`. A
+`TokenCache` runs its fetch in the zone where you created it. Thus the
+login request of a token function does not get the pins of the API. Give
+the login request its own `PinnedWire`. A browser does not let an app pin a
+certificate.
+
+The full example is in
+`packages/treble_http/example/mitm_protection_example.dart`. It starts
+your server, a person in the middle with a certificate that the device
+trusts, and a server without TLS. Then it shows where the token goes with
+each setup. Run `dart run example/mitm_protection_example.dart` from
+`packages/treble_http`. It prints these lines:
+
+```text
+1. Your server: Ok 200: hello from api
+2. An http address: refused: InsecureRequestFailure
+3. A redirect to http: not followed: 302 to http://127.0.0.1:50520/new
+4a. A person in the middle, without pins: Ok 200: hello from interceptor
+4b. A person in the middle, with pins: refused: ConnectionFailure
+5a. A shared client with pins, your server: Ok 200: hello from api
+5b. A shared client with pins, a person in the middle: refused: ConnectionFailure
+
+The interceptor read these tokens: [Bearer SECRET]
+The plain server read these tokens: []
+```
+
 ## Cancel a request
 
 ```dart
@@ -396,6 +505,9 @@ final result = await Request(
 ).fetch();
 await shared.close();
 ```
+
+The full example, with a local HTTPS server, is in
+`packages/treble_http/example/trusted_wire_example.dart`.
 
 ## Test without a network
 

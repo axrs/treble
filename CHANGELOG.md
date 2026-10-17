@@ -4,6 +4,7 @@
   `PinnedWire` must not follow redirects by itself.
 - Internal: Document that `HttpWire()` uses a `dart:io` client inside
   `PinnedWire`.
+- Internal: Describe `HttpsOnlyWire` and `PinnedWire` in the README.
 
 ## 0.5.1
 

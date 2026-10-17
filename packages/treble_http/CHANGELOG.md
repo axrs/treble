@@ -13,6 +13,8 @@
 - Inside `PinnedWire`, `HttpWire()` with no client always uses a `dart:io`
   client, also if `http.runWithClient` selects a different client. Only a
   `dart:io` client gets the pins.
+- Internal: Add examples of `TrustedWire` and of the protection against a
+  person in the middle, with a test of the second example.
 
 ## 0.2.0
 
