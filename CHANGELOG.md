@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Internal: Describe the time limits in the README.
+
 ## 0.6.0
 
 - Add `Timeouts.socket`, the longest time with no data between the client

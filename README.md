@@ -401,6 +401,76 @@ The interceptor read these tokens: [Bearer SECRET]
 The plain server read these tokens: []
 ```
 
+## Set time limits
+
+`Timeouts` has three limits. Each is `null` by default, which means no
+limit. A limit must be more than zero: `Request.validate` refuses a limit of
+zero or less with an `InvalidRequestFailure`. A limit that ends gives a
+`TimeoutFailure`, which `RetryWire` can send again.
+
+| Limit | Other names | What it limits |
+| --- | --- | --- |
+| `connect` | connection timeout | The time to open a connection, with the TLS handshake. |
+| `socket` | read timeout, idle timeout, `SO_TIMEOUT` | The time with no data between the client and the server. |
+| `request` | total timeout of one attempt | The time of one full request and response. |
+
+```dart
+final api = Api(
+  base: Uri.parse('https://example.com'),
+  timeouts: const Timeouts(
+    connect: Duration(seconds: 5),
+    socket: Duration(seconds: 15),
+    request: Duration(minutes: 1),
+  ),
+  wire: const HttpWire(),
+);
+final upload = await api.post(
+  'files',
+  body: BytesBody(bytes),
+  timeouts: api.timeouts.copyWith(request: () => null),
+);
+```
+
+The `socket` time starts again each time that a part of the data moves: a
+part of the request body, the response headers, or a part of the response
+body. It does not run while your code does not read the body, for example
+while it pauses the stream of `Request.stream`.
+
+The limits apply to each call of the transport. A wire that calls the
+transport again starts new limits: each attempt of `RetryWire`, each
+redirect of `AutoRedirectingWire`, and the check of `ETagCheckingWire`. The
+token fetch of `TokenAuthWire` happens before the call, so it has no limit
+of `Timeouts`. For one limit on all of this work, add a `OneMinuteWire` as
+the last wire:
+
+```dart
+final result = await api
+    .request('report')
+    .through(RetryWire.decorator(attempts: 3))
+    .through(OneMinuteWire.decorator(limit: const Duration(seconds: 20)))
+    .fetch();
+```
+
+`HttpWire` applies the limits in these ways:
+
+| Limit | `HttpWire` |
+| --- | --- |
+| `connect` | Only for the client that the wire creates (`client` is `null`), on a platform with `dart:io`. For your own client, set the limit on the client. |
+| `socket` | Starts when the client starts to send the request. |
+| `request` | Aborts the request. |
+
+A client can also have limits of its own, and these also apply. The time
+that a pool keeps an idle connection open is a limit of the client:
+
+```dart
+final client = pooledClient(
+  connectTimeout: const Duration(seconds: 5),
+  idleTimeout: const Duration(seconds: 15),
+);
+```
+
+In a browser, the browser controls the connect time and the connections.
+
 ## Cancel a request
 
 ```dart
@@ -446,7 +516,17 @@ Read the body fully, or call `discard`, to release the connection. A body
 that you do not read keeps its connection open. With a pool of connections,
 other requests can then wait for a free connection.
 
-The cancel token and the time limit also stop the body transfer.
+The cancel token and the limits of `Timeouts` also stop the body transfer.
+`Timeouts.request` applies to the full transfer. For a long download, use
+`Timeouts.socket` in its place. It stops a transfer that stalls, but not a
+transfer that is slow and continues:
+
+```dart
+final reply = await api.stream(
+  'files/backup.zip',
+  timeouts: const Timeouts(connect: Duration(seconds: 5), socket: Duration(seconds: 30)),
+);
+```
 
 ## Keep responses in files
 

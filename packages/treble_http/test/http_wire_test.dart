@@ -351,6 +351,16 @@ void main() {
       }, made);
       expect(made.clients.single.connectionTimeout, const Duration(seconds: 7));
     });
+
+    test('the socket limit also works with a client that ignores aborts', () async {
+      final result = await Request(
+        uri: base.appendPath('slow-headers'),
+        timeouts: const Timeouts(socket: Duration(milliseconds: 150)),
+        wire: HttpWire.unchecked(client: http.Client()),
+      ).fetch();
+      expect(result.failureOrNull, isA<TimeoutFailure>());
+    });
+
     for (final path in ['slow-headers', 'slow-body']) {
       test('cancels in flight on $path and keeps the client', () async {
         final token = CancelToken();

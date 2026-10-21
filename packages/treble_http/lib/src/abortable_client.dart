@@ -18,7 +18,7 @@ import 'package:http/retry.dart';
 /// - `pooledClient` and `abortableIoClient` in `package:treble_http/io.dart`
 ///   make an `IOClient` from a `dart:io` `HttpClient`.
 ///
-/// Thus a cancel token or a read time limit always stops the request of an
+/// Thus a cancel token or a time limit always stops the request of an
 /// `HttpWire` that uses this client. To use a client that is not in this
 /// list, use `HttpWire.unchecked`.
 final class AbortableClient extends http.BaseClient {

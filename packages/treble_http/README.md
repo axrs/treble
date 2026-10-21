@@ -5,9 +5,9 @@ A [Treble](../../README.md) transport that sends requests with the
 
 ## Use `package:http` as the transport
 
-Set `HttpWire` as the `wire` of an `Api` or a `Request`. All Treble views
-and results work the same. This library also exports
-`package:treble/treble.dart`, so you need one import.
+Set `HttpWire` as the `wire` of an `Api` or a `Request`. All Treble wires, views, and
+results work the same. This library also exports `package:treble/treble.dart`
+and `package:treble/wires.dart`, so you need one import.
 
 ```dart
 import 'package:treble_http/treble_http.dart';
@@ -53,11 +53,16 @@ await pool.close();
 ## Behaviour
 
 - `stream` gives the body as the server sends it. Use it for a large body,
-  for example a file download. The cancel token and the read time limit
-  also stop the body transfer.
+  for example a file download. The cancel token and the limits of
+  `Timeouts` also stop the body transfer.
+
 - Each response is an `Ok`, also for a status of 400 or more.
-- The Treble `CancelToken` and `Timeouts.read` abort the request through
-  `http.Abortable`. An `AbortableClient` stops the network activity.
+- The Treble `CancelToken`, `Timeouts.socket`, and `Timeouts.request` abort
+  the request through `http.Abortable`. An `AbortableClient` stops the
+  network activity.
+- `Timeouts.socket` starts when the client starts to send the request body.
+  An `IOClient` does that after it connects. A `RetryClient` or a browser
+  client reads the body first, so the time also includes the connect time.
 - Inside `HttpsOnlyWire` or `PinnedWire`, `followRedirects: true` gives an
   `InvalidRequestFailure` and sends nothing, because the client can follow
   a redirect from `https` to `http` that these wires cannot see. Use
@@ -65,6 +70,10 @@ await pool.close();
 - Inside `PinnedWire`, `HttpWire()` with no client always uses a `dart:io`
   client, also if `http.runWithClient` selects a different client. Only a
   `dart:io` client gets the pins.
+- `HttpWire` applies `Timeouts.connect` only to the client that it creates
+  when `client` is `null`, on a platform with `dart:io`. `package:http` has
+  no connect limit for each request. For your own client, set the limit on
+  the client, for example with `pooledClient(connectTimeout: ...)`.
 
 ## Share connections in a long-lived app
 

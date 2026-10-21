@@ -6,6 +6,7 @@ import 'package:treble/wires.dart' show HttpsOnlyWire;
 
 import 'abortable_client.dart';
 import 'body_encoder.dart';
+import 'idle_limit.dart';
 import 'own_client.dart';
 
 /// A [Wire] that sends requests with a `package:http` client.
@@ -17,13 +18,17 @@ import 'own_client.dart';
 /// `http.runWithClient` selects a different client. Only a `dart:io` client
 /// gets the pins.
 ///
-/// The cancel token and the read time limit abort the request through
+/// The cancel token and the limits of [Timeouts] abort the request through
 /// [http.Abortable]. An [AbortableClient] always stops its network activity.
 ///
-/// [Timeouts.connect] applies only if [client] is `null`. Then the wire
-/// creates its client with this limit, on a platform with `dart:io`. For a
-/// client that you supply, set the limit on the client, for example with
-/// `pooledClient(connectTimeout: ...)`.
+/// - [Timeouts.connect] applies only if [client] is `null`. Then the wire
+///   creates its client with this limit, on a platform with `dart:io`. For a
+///   client that you supply, set the limit on the client, for example with
+///   `pooledClient(connectTimeout: ...)`.
+/// - [Timeouts.socket] starts when the client starts to send the request
+///   body. The wire watches each part of the body that the client takes, the
+///   response headers, and each part of the response body.
+/// - [Timeouts.request] applies to the full request, also to the body.
 ///
 /// The wire implements [StreamWire]. Thus `Request.stream` gives the body
 /// as the server sends it.
@@ -43,7 +48,7 @@ final class HttpWire implements StreamWire {
   /// Use it for a client that is not an [AbortableClient]. Examples are a
   /// test client and a client for one platform.
   ///
-  /// If the client ignores [http.Abortable], a cancel or a read time limit
+  /// If the client ignores [http.Abortable], a cancel or a time limit
   /// does not stop the request. The wire returns the failure immediately,
   /// but the client continues to send the request and to receive the
   /// response. The server can complete the request.
@@ -89,15 +94,31 @@ final class HttpWire implements StreamWire {
 
     Future<T> race<T>(Future<T> work) => Future.any([work, abort.future.then<T>((_) => throw const _Aborted())]);
 
-    final limit = request.timeouts.request;
-    final timer = limit == null ? null : Timer(limit, () => fire(_Signal.timeout));
+    final limits = request.timeouts;
+    final total = limits.request;
+    final timer = total == null ? null : Timer(total, () => fire(_Signal.request));
+    final quiet = limits.socket;
+    final idle = quiet == null ? null : IdleLimit(quiet, () => fire(_Signal.socket));
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
-    final encoded = encodeRequest(request, abortTrigger: abort.future, followRedirects: followRedirects);
-    final active = client ?? ownClient(request.timeouts.connect);
+    // A reply can arrive before the client sends all of the body. After the
+    // reply, only the reads of your code start the idle time again.
+    var replied = false;
+    final encoded = encodeRequest(
+      request,
+      abortTrigger: abort.future,
+      followRedirects: followRedirects,
+      onProgress: idle == null
+          ? null
+          : () {
+              if (!replied) idle.touch();
+            },
+    );
+    final active = client ?? ownClient(limits.connect);
     void cleanup() {
       if (finished) return;
       finished = true;
       timer?.cancel();
+      idle?.stop();
       stopListening?.call();
       if (client == null) active.close();
     }
@@ -123,6 +144,9 @@ final class HttpWire implements StreamWire {
             );
             rethrow;
           }
+          // The idle time of the body starts when your code reads it.
+          replied = true;
+          idle?.stop();
           handedOff = true;
           final headers = _headers(reply);
           return Ok(
@@ -136,7 +160,7 @@ final class HttpWire implements StreamWire {
                 status: reply.statusCode,
                 headers: headers,
               ),
-              body: _guard(reply.stream, abort.future, () => signal, cleanup),
+              body: _guard(reply.stream, abort.future, () => signal, cleanup, idle),
             ),
           );
       }
@@ -153,14 +177,17 @@ final class HttpWire implements StreamWire {
 /// The stream changes each error into an [HttpFailure]. If [abort]
 /// completes, the stream gives a failure and closes. The function calls
 /// [cleanup] one time, when the stream closes or the listener cancels it.
+/// The [idle] time runs only while the listener waits for a part.
 Stream<List<int>> _guard(
   Stream<List<int>> source,
   Future<void> abort,
   _Signal? Function() signal,
   void Function() cleanup,
+  IdleLimit? idle,
 ) {
   StreamSubscription<List<int>>? subscription;
   var closed = false;
+  var waiting = false;
   late final StreamController<List<int>> out;
   void finish([HttpFailure? failure]) {
     if (closed) return;
@@ -173,15 +200,28 @@ Stream<List<int>> _guard(
   out = StreamController<List<int>>(
     onListen: () {
       if (closed) return;
+      waiting = true;
+      idle?.touch();
       subscription = source.listen(
-        out.add,
+        (part) {
+          if (waiting) idle?.touch();
+          out.add(part);
+        },
         onError: (Object error) => finish(_failure(error, signal())),
         onDone: finish,
         cancelOnError: true,
       );
     },
-    onPause: () => subscription?.pause(),
-    onResume: () => subscription?.resume(),
+    onPause: () {
+      waiting = false;
+      idle?.stop();
+      subscription?.pause();
+    },
+    onResume: () {
+      waiting = true;
+      idle?.touch();
+      subscription?.resume();
+    },
     onCancel: () {
       if (!closed) {
         closed = true;
@@ -220,17 +260,18 @@ const InvalidRequestFailure _redirectsRefused = InvalidRequestFailure(
   'check a redirect from https to http. Use AutoRedirectingWire in place of followRedirects.',
 );
 
-enum _Signal { cancel, timeout }
+enum _Signal { cancel, request, socket }
 
 final class _Aborted {
   const _Aborted();
 }
 
 HttpFailure _failure(Object error, _Signal? signal) => switch (error) {
-  _Aborted() || http.RequestAbortedException() =>
-    signal == _Signal.timeout
-        ? const TimeoutFailure('The read time was too long.')
-        : const CancelledFailure(),
+  _Aborted() || http.RequestAbortedException() => switch (signal) {
+    _Signal.request => const TimeoutFailure('The request time was too long.'),
+    _Signal.socket => const TimeoutFailure('The connection had no data for too long.'),
+    _Signal.cancel || null => const CancelledFailure(),
+  },
   TimeoutException() => TimeoutFailure(
     'The request time was too long.',
     cause: error,

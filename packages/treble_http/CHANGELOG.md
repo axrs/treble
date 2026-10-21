@@ -2,6 +2,9 @@
 
 - `HttpWire` reads `Timeouts.request` in place of the deprecated
   `Timeouts.read`.
+- `HttpWire` applies `Timeouts.socket`. The limit starts again each time
+  that a part of the request body, the response headers, or a part of the
+  response body moves. `Timeouts.request` applies to the full request.
 
 ## 0.2.1
 
