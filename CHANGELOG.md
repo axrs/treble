@@ -1,10 +1,7 @@
 ## Unreleased
 
-- Internal: Document that a transport inside `HttpsOnlyWire` or
-  `PinnedWire` must not follow redirects by itself.
-- Internal: Document that `HttpWire()` uses a `dart:io` client inside
-  `PinnedWire`.
-- Internal: Describe `HttpsOnlyWire` and `PinnedWire` in the README.
+## 0.6.0
+
 - Add `Timeouts.socket`, the longest time with no data between the client
   and the server, and `Timeouts.request`, the time of one full request.
   `Timeouts.read` is now a deprecated name of `Timeouts.request`.
