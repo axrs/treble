@@ -44,6 +44,28 @@ void main() {
       expect(request(uri: Uri.parse('http://127.0.0.1:65535/x')).validate().isOk, isTrue);
     });
 
+    test('refuses a time limit of zero or less, and accepts null and more than zero', () {
+      Result<Request> check(Timeouts timeouts) => request().copyWith(timeouts: timeouts).validate();
+      const zero = Duration.zero;
+      const negative = Duration(seconds: -1);
+      for (final (name, bad) in [
+        ('connect zero', const Timeouts(connect: zero)),
+        ('socket zero', const Timeouts(socket: zero)),
+        ('request zero', const Timeouts(request: zero)),
+        ('connect negative', const Timeouts(connect: negative)),
+        ('socket negative', const Timeouts(socket: negative)),
+        ('request negative', const Timeouts(request: negative)),
+      ]) {
+        final failure = check(bad).failureOrNull;
+        expect(failure, isA<InvalidRequestFailure>(), reason: name);
+        expect(failure?.retryable, isFalse, reason: name);
+      }
+      expect(check(const Timeouts(connect: zero)).failureOrNull?.message, contains('connect'));
+      expect(check(const Timeouts()).isOk, isTrue);
+      const micro = Duration(microseconds: 1);
+      expect(check(const Timeouts(connect: micro, socket: micro, request: micro)).isOk, isTrue);
+    });
+
     test('HttpWire refuses a port that is not valid, and RetryWire does not send again', () async {
       final result = await Request(
         uri: Uri.parse('http://127.0.0.1:70000/x'),
@@ -476,7 +498,7 @@ void main() {
       final result = await Request(
         uri: home,
         wire: const HttpWire(),
-        timeouts: const Timeouts(read: Duration(seconds: 5)),
+        timeouts: const Timeouts(request: Duration(seconds: 5)),
       ).fetch();
       expect(result.valueOrNull?.status, 500);
     });

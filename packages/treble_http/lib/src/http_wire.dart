@@ -89,7 +89,7 @@ final class HttpWire implements StreamWire {
 
     Future<T> race<T>(Future<T> work) => Future.any([work, abort.future.then<T>((_) => throw const _Aborted())]);
 
-    final limit = request.timeouts.read;
+    final limit = request.timeouts.request;
     final timer = limit == null ? null : Timer(limit, () => fire(_Signal.timeout));
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
     final encoded = encodeRequest(request, abortTrigger: abort.future, followRedirects: followRedirects);

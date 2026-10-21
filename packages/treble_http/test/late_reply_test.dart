@@ -40,7 +40,7 @@ void main() {
     final result = await Request(
       uri: uri,
       wire: HttpWire.unchecked(client: client),
-      timeouts: const Timeouts(read: Duration(milliseconds: 10)),
+      timeouts: const Timeouts(request: Duration(milliseconds: 10)),
     ).fetch();
     expect(result.failureOrNull, isA<TimeoutFailure>());
     await client.released.future.timeout(const Duration(seconds: 2));

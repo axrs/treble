@@ -23,12 +23,13 @@ import 'result.dart';
 /// Read the [body] one time only. Read it fully, or call [discard], to
 /// release the connection. A body that you do not read keeps its connection
 /// open. With a pool of connections, other requests can then wait for a
-/// free connection. To limit this time, set `Timeouts.read` or add a
+/// free connection. To limit this time, set `Timeouts.request` or add a
 /// `OneMinuteWire`.
 ///
-/// `Timeouts.read` applies to the full transfer, also to the body. For a
-/// long download, give a longer limit, or no limit, to the call. For
-/// example, `api.stream(path, timeouts: const Timeouts())` has no limit. If the transfer fails, the [body] stream gives
+/// `Timeouts.request` applies to the full transfer, also to the body. For a
+/// long download, use `Timeouts.socket` in its place. It stops a transfer
+/// that stalls, but not a transfer that is slow and continues. It does not
+/// run while your code pauses the [body]. If the transfer fails, the [body] stream gives
 /// an [HttpFailure] as an error event, and then closes. The methods [read],
 /// [pipe], and [discard] return a [Result] and do not throw.
 final class StreamedResponse {

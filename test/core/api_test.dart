@@ -11,7 +11,7 @@ void main() {
       base: Uri.parse('https://example.com/v1'),
       wire: const FakeWire(),
       headers: Headers.of({'Accept': 'application/json', 'X-Team': 'a'}),
-      timeouts: const Timeouts(read: Duration(seconds: 5)),
+      timeouts: const Timeouts(request: Duration(seconds: 5)),
     );
 
     test('adds the path and the query to the base', () {
@@ -39,9 +39,9 @@ void main() {
     });
 
     test('uses the API timeouts unless the call gives other timeouts', () {
-      expect(api.request('a').timeouts.read, const Duration(seconds: 5));
-      final short = api.request('a', timeouts: const Timeouts(read: Duration(seconds: 1)));
-      expect(short.timeouts.read, const Duration(seconds: 1));
+      expect(api.request('a').timeouts.request, const Duration(seconds: 5));
+      final short = api.request('a', timeouts: const Timeouts(request: Duration(seconds: 1)));
+      expect(short.timeouts.request, const Duration(seconds: 1));
     });
 
     test('a Request and an Api keep a copy of the decorators', () {

@@ -1,5 +1,8 @@
 ## Unreleased
 
+- `HttpWire` reads `Timeouts.request` in place of the deprecated
+  `Timeouts.read`.
+
 ## 0.2.1
 
 - `package:treble_http/io.dart` now also exports `package:treble/io.dart`.

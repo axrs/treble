@@ -295,7 +295,7 @@ void main() {
           uri: base.appendPath(path),
           wire: wire,
           cancelToken: token,
-          timeouts: Timeouts(read: read),
+          timeouts: Timeouts(request: read),
         );
 
     Future<void> expectStillWorks() async {

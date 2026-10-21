@@ -11,7 +11,10 @@ import '../core/wire.dart';
 /// A [Wire] that stops a request that takes more than one minute.
 ///
 /// The [limit] applies to all the work of [origin], which includes retries.
-/// At the limit, the wire cancels the request and returns a
+/// `Timeouts` applies to each call of the transport only. Thus add this wire
+/// as the last wire for one limit on all attempts of a `RetryWire`, all
+/// redirects of an `AutoRedirectingWire`, and the token fetch of a
+/// `TokenAuthWire`. At the limit, the wire cancels the request and returns a
 /// [TimeoutFailure] immediately. It does not wait for [origin] to obey the
 /// cancel. Thus the limit also applies to a wire that ignores the cancel
 /// token, for example a custom wire or a token function. A cancel of the

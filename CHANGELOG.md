@@ -5,6 +5,10 @@
 - Internal: Document that `HttpWire()` uses a `dart:io` client inside
   `PinnedWire`.
 - Internal: Describe `HttpsOnlyWire` and `PinnedWire` in the README.
+- Add `Timeouts.socket`, the longest time with no data between the client
+  and the server, and `Timeouts.request`, the time of one full request.
+  `Timeouts.read` is now a deprecated name of `Timeouts.request`.
+- `Request.validate` refuses a time limit of zero or less.
 
 ## 0.5.1
 

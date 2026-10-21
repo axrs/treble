@@ -77,7 +77,7 @@ void main() {
   });
 
   test('the read timeout stops a slow body', () async {
-    final reply = (await api.stream('chunks', timeouts: const Timeouts(read: Duration(milliseconds: 100)))).valueOrNull!;
+    final reply = (await api.stream('chunks', timeouts: const Timeouts(request: Duration(milliseconds: 100)))).valueOrNull!;
     expect((await reply.read()).failureOrNull, isA<TimeoutFailure>());
     await expectStillWorks();
   });

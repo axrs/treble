@@ -238,7 +238,6 @@ void main() {
     });
   });
 
-
   group('RequestUri', () {
     final home = Uri.parse('http://localhost:80/base/?a=1');
 
@@ -614,14 +613,14 @@ void main() {
         method: HttpMethod.post,
         headers: request.headers.add('Accept', '*/*'),
         body: const TextBody('hi'),
-        timeouts: const Timeouts(read: Duration(seconds: 1)),
+        timeouts: const Timeouts(request: Duration(seconds: 1)),
       );
       expect(request.method, HttpMethod.get);
       expect(request.headers.isEmpty, isTrue);
       expect(request.body, isA<EmptyBody>());
       expect(copy.method, HttpMethod.post);
       expect(copy.headers.first('accept'), '*/*');
-      expect(copy.timeouts.read, const Duration(seconds: 1));
+      expect(copy.timeouts.request, const Duration(seconds: 1));
       expect(copy.uri, uri);
     });
 
@@ -635,14 +634,34 @@ void main() {
 
     test('Timeouts.copyWith sets, keeps, and removes each limit', () {
       const second = Duration(seconds: 1);
-      const timeouts = Timeouts(connect: second, read: second);
-      final noRead = timeouts.copyWith(read: () => null);
-      expect(noRead.read, isNull);
-      expect(noRead.connect, second);
-      final longer = timeouts.copyWith(connect: () => const Duration(seconds: 5));
-      expect(longer.connect, const Duration(seconds: 5));
-      expect(longer.read, second);
-      expect(timeouts.copyWith().connect, second);
+      const five = Duration(seconds: 5);
+      const timeouts = Timeouts(connect: second, socket: second, request: second);
+      final noRequest = timeouts.copyWith(request: () => null);
+      expect(noRequest.request, isNull);
+      expect(noRequest.connect, second);
+      expect(noRequest.socket, second);
+      final longer = timeouts.copyWith(connect: () => five, socket: () => five);
+      expect(longer.connect, five);
+      expect(longer.socket, five);
+      expect(longer.request, second);
+      final same = timeouts.copyWith();
+      expect([same.connect, same.socket, same.request], [second, second, second]);
+      expect(timeouts.copyWith(socket: () => null).socket, isNull);
+    });
+
+    test('read is an old name of the request limit', () {
+      const second = Duration(seconds: 1);
+      // ignore: deprecated_member_use_from_same_package
+      const old = Timeouts(read: second);
+      expect(old.request, second);
+      // ignore: deprecated_member_use_from_same_package
+      expect(old.read, second);
+      // ignore: deprecated_member_use_from_same_package
+      expect(const Timeouts(request: second, read: Duration.zero).request, second);
+      // ignore: deprecated_member_use_from_same_package
+      expect(old.copyWith(read: () => null).request, isNull);
+      // ignore: deprecated_member_use_from_same_package
+      expect(old.copyWith(request: () => Duration.zero, read: () => null).request, Duration.zero);
     });
 
     test('fetch returns the response of the wire', () async {
