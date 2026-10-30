@@ -69,6 +69,11 @@ final class HttpWire implements StreamWire {
   /// `X-Api-Key`. Use `AutoRedirectingWire` in place of this option. That
   /// wire removes the credentials. Also, the token wires see each redirect.
   ///
+  /// The wire does not see a redirect that the client follows. Thus
+  /// `Timeouts.socket` and `Timeouts.request` include all redirects, also if
+  /// the server replies at once each time. Each redirect of
+  /// `AutoRedirectingWire` starts new limits.
+  ///
   /// The client also follows a redirect from `https` to `http`, which
   /// `HttpsOnlyWire` and `PinnedWire` cannot see. Thus inside these wires
   /// (see [HttpsOnlyWire.isActive]), a wire with this option gives an
@@ -82,6 +87,8 @@ final class HttpWire implements StreamWire {
   Future<Result<StreamedResponse>> stream(Request request) async {
     final token = request.cancelToken;
     if (token?.isCancelled ?? false) return const Err(CancelledFailure());
+    // Check the limits before the timers start and the client opens.
+    if (request.validate() case Err(:final failure)) return Err(failure);
     if (followRedirects && HttpsOnlyWire.isActive) return const Err(_redirectsRefused);
     final abort = Completer<void>();
     _Signal? signal;

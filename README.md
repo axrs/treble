@@ -451,6 +451,12 @@ final result = await api
     .fetch();
 ```
 
+A transport does not see the attempts and redirects that its client makes
+by itself, for example with `AbortableClient.retry` or
+`followRedirects: true`. Then the `socket` and `request` times include all
+of them, also if the server replies at once each time. Use `RetryWire` and
+`AutoRedirectingWire` in their place.
+
 `HttpWire` applies the limits in these ways:
 
 | Limit | `HttpWire` |

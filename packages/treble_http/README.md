@@ -63,6 +63,11 @@ await pool.close();
 - `Timeouts.socket` starts when the client starts to send the request body.
   An `IOClient` does that after it connects. A `RetryClient` or a browser
   client reads the body first, so the time also includes the connect time.
+- The wire does not see the attempts of `AbortableClient.retry` or the
+  redirects of `followRedirects: true`. Then `Timeouts.socket` and
+  `Timeouts.request` include all of them, also if the server replies at once
+  each time. `RetryWire` and `AutoRedirectingWire` start new limits for
+  each call.
 - Inside `HttpsOnlyWire` or `PinnedWire`, `followRedirects: true` gives an
   `InvalidRequestFailure` and sends nothing, because the client can follow
   a redirect from `https` to `http` that these wires cannot see. Use

@@ -36,6 +36,12 @@ final class AbortableClient extends http.BaseClient {
   /// [onRetry] before each new attempt.
   ///
   /// The client does not send again a request after an abort.
+  ///
+  /// `HttpWire` does not see the attempts of this client. Thus
+  /// `Timeouts.socket` and `Timeouts.request` include all attempts and the
+  /// waits between them, also if the server replies at once each time. To
+  /// give each attempt its own limits, use a `RetryWire` in place of this
+  /// client.
   factory AbortableClient.retry(
     AbortableClient inner, {
     int retries = 3,

@@ -81,10 +81,13 @@ Stream<List<int>> watchStream(Stream<List<int>> source, void Function() touch) {
 /// Returns [bytes] as a stream of parts of [size] bytes at most.
 ///
 /// A transport takes each part when the network can take it. Thus each part
-/// shows progress.
-Stream<List<int>> partsOf(List<int> bytes, {int size = 64 * 1024}) => Stream.fromIterable([
-  for (var start = 0; start < bytes.length; start += size)
-    bytes is Uint8List
-        ? Uint8List.sublistView(bytes, start, min(start + size, bytes.length))
-        : bytes.sublist(start, min(start + size, bytes.length)),
-]);
+/// shows progress. Each part is a view of one [Uint8List]. A list that is
+/// not a [Uint8List] becomes one copy with one byte for each item, as the
+/// `bodyBytes` of a `package:http` request does.
+Stream<List<int>> partsOf(List<int> bytes, {int size = 64 * 1024}) {
+  final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+  return Stream.fromIterable([
+    for (var start = 0; start < data.length; start += size)
+      Uint8List.sublistView(data, start, min(start + size, data.length)),
+  ]);
+}

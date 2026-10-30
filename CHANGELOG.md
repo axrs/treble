@@ -1,6 +1,8 @@
 ## Unreleased
 
 - Internal: Describe the time limits in the README.
+- Internal: Document that the time limits include the attempts and
+  redirects that a client makes by itself.
 
 ## 0.6.0
 

@@ -6,6 +6,16 @@ import 'package:treble_http/src/idle_limit.dart';
 
 void main() {
   group('partsOf', () {
+    test('gives views of one Uint8List, also for a list that is not one', () async {
+      final bytes = List<int>.generate(150000, (i) => i % 256);
+      final parts = await partsOf(bytes).toList();
+      expect(parts.map((part) => part.length), [65536, 65536, 18928]);
+      expect(parts, everyElement(isA<Uint8List>()));
+      final buffers = parts.map((part) => (part as Uint8List).buffer).toSet();
+      expect(buffers, hasLength(1));
+      expect(parts.expand((part) => part).toList(), bytes);
+    });
+
     test('does not copy a Uint8List', () async {
       final bytes = Uint8List(70000);
       final parts = await partsOf(bytes).toList();
