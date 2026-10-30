@@ -1,11 +1,12 @@
 ## Unreleased
 
+## 0.3.0
+
 - `HttpWire` reads `Timeouts.request` in place of the deprecated
   `Timeouts.read`.
 - `HttpWire` applies `Timeouts.socket`. The limit starts again each time
   that a part of the request body, the response headers, or a part of the
   response body moves. `Timeouts.request` applies to the full request.
-- Internal: Test the idle limit and the parts of a request body.
 
 ## 0.2.1
 
