@@ -1,11 +1,11 @@
 ## Unreleased
 
+## 0.3.1
+
 - `HttpWire` checks the time limits of a request before the client opens,
   and gives an `InvalidRequestFailure` for a limit of zero or less.
 - A request body that is a list of bytes but not a `Uint8List` goes to the
   client as one copy, as the `bodyBytes` of a `package:http` request does.
-- Internal: Document that `AbortableClient.retry` and `followRedirects`
-  share one set of time limits for all attempts.
 
 ## 0.3.0
 
