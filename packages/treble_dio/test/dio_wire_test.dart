@@ -176,7 +176,7 @@ void main() {
       final home = (await container.start()).valueOrNull!;
       await Request(
         uri: home,
-        timeouts: const Timeouts(connect: Duration(seconds: 3)),
+        timeouts: const Timeouts(connect: Duration(seconds: 3), socket: Duration(seconds: 4)),
         wire: DioWire(client: client),
       ).fetch();
       expect(seen.single.connectTimeout, const Duration(seconds: 3));
