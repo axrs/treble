@@ -33,7 +33,10 @@ import 'package:treble/wires.dart' show HttpsOnlyWire;
 /// - [Timeouts.request] applies to the full request, also to the body.
 ///
 /// A limit that is `null` keeps the limit of the `BaseOptions` of the client.
-final class DioWire implements Wire {
+///
+/// The wire implements [StreamWire]. Thus `Request.stream` gives the body
+/// as the server sends it.
+final class DioWire implements StreamWire {
   /// Creates a wire that uses [client].
   const DioWire({this.client, this.followRedirects = false, this.maxRedirects = 5});
 
@@ -61,11 +64,15 @@ final class DioWire implements Wire {
   final int maxRedirects;
 
   @override
-  Future<Result<Response>> send(Request request) async {
+  Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async {
     final token = request.cancelToken;
     if (token?.isCancelled ?? false) return const Err(CancelledFailure());
     if (request.validate() case Err(:final failure)) return Err(failure);
     if (followRedirects && HttpsOnlyWire.isActive) return const Err(_redirectsRefused);
+    final uri = request.uri;
     final EncodedBody body;
     switch (request.body.encode()) {
       case Ok(:final value):
@@ -75,12 +82,14 @@ final class DioWire implements Wire {
     }
 
     final cancel = dio.CancelToken();
+    final abort = Completer<void>();
     _Signal? signal;
     var finished = false;
     void fire(_Signal source) {
       if (finished || signal != null) return;
       signal = source;
       cancel.cancel(source.name);
+      abort.complete();
     }
 
     final limits = request.timeouts;
@@ -88,38 +97,108 @@ final class DioWire implements Wire {
     final timer = total == null ? null : Timer(total, () => fire(_Signal.request));
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
     final active = client ?? dio.Dio();
+    void cleanup() {
+      if (finished) return;
+      finished = true;
+      timer?.cancel();
+      stopListening?.call();
+      if (client == null) active.close(force: true);
+    }
+
+    var handedOff = false;
     try {
-      final reply = await active.requestUri<List<int>>(
-        request.uri,
+      final reply = await active.requestUri<dio.ResponseBody>(
+        uri,
         data: _data(body),
         cancelToken: cancel,
         options: dio.Options(
           method: request.method.value,
           headers: _headers(request.headers, body),
-          responseType: dio.ResponseType.bytes,
+          responseType: dio.ResponseType.stream,
           validateStatus: (_) => true,
           followRedirects: followRedirects,
           maxRedirects: maxRedirects,
           connectTimeout: limits.connect,
         ),
       );
+      final source = reply.data?.stream ?? const Stream<List<int>>.empty();
+      final headers = Headers.of(reply.headers.map);
+      final status = reply.statusCode ?? 0;
+      final length = StreamedResponse.bodyLength(
+        announced: int.tryParse(reply.headers.value('content-length') ?? ''),
+        method: request.method.value,
+        status: status,
+        headers: headers,
+      );
+      handedOff = true;
       return Ok(
-        DefaultResponse(
-          status: reply.statusCode ?? 0,
+        StreamedResponse(
+          status: status,
           reason: reply.statusMessage ?? '',
-          headers: Headers.of(reply.headers.map),
-          bytes: reply.data ?? const [],
+          headers: headers,
+          length: length,
+          body: _guard(source, abort.future, () => signal, cleanup),
         ),
       );
     } on Object catch (error) {
       return Err(_failure(error, signal));
     } finally {
-      finished = true;
-      timer?.cancel();
-      stopListening?.call();
-      if (client == null) active.close(force: true);
+      if (!handedOff) cleanup();
     }
   }
+}
+
+/// Returns a stream of the bytes of [source] that obeys the abort.
+///
+/// The stream changes each error into an [HttpFailure]. If [abort]
+/// completes, the stream gives a failure and closes. The function calls
+/// [cleanup] one time, when the stream closes or the listener cancels it.
+Stream<List<int>> _guard(
+  Stream<List<int>> source,
+  Future<void> abort,
+  _Signal? Function() signal,
+  void Function() cleanup,
+) {
+  StreamSubscription<List<int>>? subscription;
+  var closed = false;
+  late final StreamController<List<int>> out;
+  void finish([HttpFailure? failure]) {
+    if (closed) return;
+    closed = true;
+    if (failure != null) out.addError(failure);
+    unawaited(out.close());
+    cleanup();
+  }
+
+  out = StreamController<List<int>>(
+    onListen: () {
+      if (closed) return;
+      subscription = source.listen(
+        out.add,
+        onError: (Object error) => finish(_failure(error, signal())),
+        onDone: finish,
+        cancelOnError: true,
+      );
+    },
+    onPause: () => subscription?.pause(),
+    onResume: () => subscription?.resume(),
+    onCancel: () {
+      if (!closed) {
+        closed = true;
+        cleanup();
+      }
+      return subscription?.cancel();
+    },
+  );
+  unawaited(
+    abort.then((_) {
+      if (closed) return;
+      final active = subscription;
+      finish(_aborted(signal()));
+      unawaited(active?.cancel());
+    }),
+  );
+  return out.stream;
 }
 
 /// Returns the Dio data for [body], or `null` for an empty body.
@@ -158,11 +237,13 @@ const InvalidRequestFailure _redirectsRefused = InvalidRequestFailure(
 
 enum _Signal { cancel, request }
 
+HttpFailure _aborted(_Signal? signal) => switch (signal) {
+  _Signal.request => const TimeoutFailure('The request time was too long.'),
+  _Signal.cancel || null => const CancelledFailure(),
+};
+
 HttpFailure _failure(Object error, _Signal? signal) => switch (error) {
-  dio.DioException(type: dio.DioExceptionType.cancel) => switch (signal) {
-    _Signal.request => const TimeoutFailure('The request time was too long.'),
-    _Signal.cancel || null => const CancelledFailure(),
-  },
+  dio.DioException(type: dio.DioExceptionType.cancel) => _aborted(signal),
   dio.DioException(
     type: dio.DioExceptionType.connectionTimeout ||
         dio.DioExceptionType.sendTimeout ||
