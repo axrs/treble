@@ -5,6 +5,8 @@ import 'package:dio/dio.dart' as dio;
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart' show HttpsOnlyWire;
 
+import 'idle_limit.dart';
+
 /// A [Wire] that sends requests with a [dio.Dio] client.
 ///
 /// Set this wire as the base wire of a [Request] to use Dio in place of
@@ -30,6 +32,15 @@ import 'package:treble/wires.dart' show HttpsOnlyWire;
 ///
 /// - [Timeouts.connect] sets the Dio `connectTimeout` of each request. The
 ///   time includes the wait for a free connection of the pool.
+/// - [Timeouts.socket] starts when the wire calls Dio. Dio does not show when
+///   the connection is open. Thus the time also includes the time of the
+///   interceptors of the client, the wait for a free connection of the
+///   pool, and the connect time. For an interceptor that can take long, for
+///   example one that refreshes a token, use a longer limit, or a
+///   `TokenAuthWire` in place of the interceptor. The wire watches each
+///   part of the request body that Dio sends, the response headers, and
+///   each part of the response body. The wire does not use the Dio
+///   `receiveTimeout`, because it also runs while your code pauses the body.
 /// - [Timeouts.request] applies to the full request, also to the body.
 ///
 /// A limit that is `null` keeps the limit of the `BaseOptions` of the client.
@@ -51,8 +62,9 @@ final class DioWire implements StreamWire {
   /// wire removes the credentials. Also, the token wires see each redirect.
   ///
   /// The wire does not see a redirect that the client follows. Thus
-  /// `Timeouts.request` includes all redirects. Each redirect of
-  /// `AutoRedirectingWire` starts a new limit.
+  /// `Timeouts.socket` and `Timeouts.request` include all redirects, also if
+  /// the server replies at once each time. Each redirect of
+  /// `AutoRedirectingWire` starts new limits.
   ///
   /// The client also follows a redirect from `https` to `http`, which
   /// `HttpsOnlyWire` and `PinnedWire` cannot see. Thus inside these wires
@@ -95,22 +107,36 @@ final class DioWire implements StreamWire {
     final limits = request.timeouts;
     final total = limits.request;
     final timer = total == null ? null : Timer(total, () => fire(_Signal.request));
+    final quiet = limits.socket;
+    final idle = quiet == null ? null : IdleLimit(quiet, () => fire(_Signal.socket));
+    // A reply can arrive before Dio sends all of the body. After the reply,
+    // only the reads of your code start the idle time again.
+    var replied = false;
+    void progress() {
+      if (!replied) idle?.touch();
+    }
+
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
     final active = client ?? dio.Dio();
     void cleanup() {
       if (finished) return;
       finished = true;
       timer?.cancel();
+      idle?.stop();
       stopListening?.call();
       if (client == null) active.close(force: true);
     }
 
     var handedOff = false;
     try {
+      // Dio does not show when the connection is open. Thus the idle time
+      // starts now.
+      idle?.touch();
       final reply = await active.requestUri<dio.ResponseBody>(
         uri,
-        data: _data(body),
+        data: _data(body, idle == null ? null : progress),
         cancelToken: cancel,
+        onSendProgress: idle == null ? null : (_, _) => progress(),
         options: dio.Options(
           method: request.method.value,
           headers: _headers(request.headers, body),
@@ -121,6 +147,9 @@ final class DioWire implements StreamWire {
           connectTimeout: limits.connect,
         ),
       );
+      // The idle time of the body starts when your code reads it.
+      replied = true;
+      idle?.stop();
       final source = reply.data?.stream ?? const Stream<List<int>>.empty();
       final headers = Headers.of(reply.headers.map);
       final status = reply.statusCode ?? 0;
@@ -137,7 +166,7 @@ final class DioWire implements StreamWire {
           reason: reply.statusMessage ?? '',
           headers: headers,
           length: length,
-          body: _guard(source, abort.future, () => signal, cleanup),
+          body: _guard(source, abort.future, () => signal, cleanup, idle),
         ),
       );
     } on Object catch (error) {
@@ -153,14 +182,17 @@ final class DioWire implements StreamWire {
 /// The stream changes each error into an [HttpFailure]. If [abort]
 /// completes, the stream gives a failure and closes. The function calls
 /// [cleanup] one time, when the stream closes or the listener cancels it.
+/// The [idle] time runs only while the listener waits for a part.
 Stream<List<int>> _guard(
   Stream<List<int>> source,
   Future<void> abort,
   _Signal? Function() signal,
   void Function() cleanup,
+  IdleLimit? idle,
 ) {
   StreamSubscription<List<int>>? subscription;
   var closed = false;
+  var waiting = false;
   late final StreamController<List<int>> out;
   void finish([HttpFailure? failure]) {
     if (closed) return;
@@ -173,15 +205,28 @@ Stream<List<int>> _guard(
   out = StreamController<List<int>>(
     onListen: () {
       if (closed) return;
+      waiting = true;
+      idle?.touch();
       subscription = source.listen(
-        out.add,
+        (part) {
+          if (waiting) idle?.touch();
+          out.add(part);
+        },
         onError: (Object error) => finish(_failure(error, signal())),
         onDone: finish,
         cancelOnError: true,
       );
     },
-    onPause: () => subscription?.pause(),
-    onResume: () => subscription?.resume(),
+    onPause: () {
+      waiting = false;
+      idle?.stop();
+      subscription?.pause();
+    },
+    onResume: () {
+      waiting = true;
+      idle?.touch();
+      subscription?.resume();
+    },
     onCancel: () {
       if (!closed) {
         closed = true;
@@ -202,9 +247,12 @@ Stream<List<int>> _guard(
 }
 
 /// Returns the Dio data for [body], or `null` for an empty body.
-Object? _data(EncodedBody body) {
+///
+/// If [progress] is not `null`, a stream calls it at each part that Dio
+/// takes. For bytes, the `onSendProgress` of Dio shows the progress.
+Object? _data(EncodedBody body, void Function()? progress) {
   final stream = body.stream;
-  if (stream != null) return stream;
+  if (stream != null) return progress == null ? stream : watchStream(stream, progress);
   final bytes = body.bytes;
   if (bytes == null || bytes.isEmpty) return null;
   return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
@@ -235,10 +283,11 @@ const InvalidRequestFailure _redirectsRefused = InvalidRequestFailure(
   'check a redirect from https to http. Use AutoRedirectingWire in place of followRedirects.',
 );
 
-enum _Signal { cancel, request }
+enum _Signal { cancel, request, socket }
 
 HttpFailure _aborted(_Signal? signal) => switch (signal) {
   _Signal.request => const TimeoutFailure('The request time was too long.'),
+  _Signal.socket => const TimeoutFailure('The connection had no data for too long.'),
   _Signal.cancel || null => const CancelledFailure(),
 };
 
