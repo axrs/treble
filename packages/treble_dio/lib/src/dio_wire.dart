@@ -151,7 +151,7 @@ final class DioWire implements StreamWire {
       replied = true;
       idle?.stop();
       final source = reply.data?.stream ?? const Stream<List<int>>.empty();
-      final headers = Headers.of(reply.headers.map);
+      final headers = _received(reply.headers.map);
       final status = reply.statusCode ?? 0;
       final length = StreamedResponse.bodyLength(
         announced: int.tryParse(reply.headers.value('content-length') ?? ''),
@@ -245,6 +245,19 @@ Stream<List<int>> _guard(
   );
   return out.stream;
 }
+
+/// Returns the response headers of [map], as the other transports give them.
+///
+/// Dio gives a list of values for a header that the server sends on more
+/// than one line. This function joins the values of one name with `, `, as
+/// `MkWire` does. Thus `Headers.first` gives all values. It keeps each
+/// `Set-Cookie` value apart, because a cookie can contain a comma. It also
+/// keeps each `Location` value apart, so that `AutoRedirectingWire` can
+/// refuse a reply with more than one location.
+Headers _received(Map<String, List<String>> map) => Headers.of({
+  for (final MapEntry(:key, :value) in map.entries)
+    key: const {'set-cookie', 'location'}.contains(key.toLowerCase()) ? value : value.join(', '),
+});
 
 /// Returns the Dio data for [body], or `null` for an empty body.
 ///

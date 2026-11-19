@@ -1,5 +1,7 @@
 ## Unreleased
 
+- `DioWire` joins the values of a response header that the server sends on more than one line with `, `. Thus `Headers.first` gives all values. Each `Set-Cookie` and `Location` value stays apart.
+
 ## 0.2.0
 
 - `DioWire` implements `StreamWire`. `Request.stream` gives the body as the server sends it. The cancel token and `Timeouts.request` also stop the body.

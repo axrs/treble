@@ -382,6 +382,12 @@ void main() {
       expect(response.headers.values('set-cookie'), ['a=1', 'b=2']);
     });
 
+    test('keeps each Location value, so that AutoRedirectingWire does not follow two', () async {
+      final result = await request('two-locations').through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 302);
+      expect(result.valueOrNull?.headers.values('location'), ['/ok', 'https://other.test/x']);
+    });
+
     test('follows a redirect only if followRedirects is true', () async {
       expect((await request('redirect', wire: DioWire(client: client, followRedirects: true)).fetch()).valueOrNull?.text.valueOrNull, 'ok');
       final kept = await request('redirect', wire: DioWire(client: client)).fetch();
