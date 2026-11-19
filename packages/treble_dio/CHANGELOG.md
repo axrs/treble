@@ -1,6 +1,8 @@
 ## Unreleased
 
 - `DioWire` joins the values of a response header that the server sends on more than one line with `, `. Thus `Headers.first` gives all values. Each `Set-Cookie` and `Location` value stays apart.
+- On a redirect to a different origin, `DioWire` does not use the base headers, the base query parameters, or the interceptors of a shared client. It keeps the adapter and the time limits of the client.
+- Document how `TrustedWire` and `PinnedWire` work with a shared Dio client.
 
 ## 0.2.0
 

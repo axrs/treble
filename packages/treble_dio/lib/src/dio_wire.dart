@@ -23,7 +23,16 @@ import 'idle_limit.dart';
 /// If [client] is `null`, the wire creates a client for each request and
 /// closes it after it reads the response. If you supply a [client], you own
 /// it. The wire does not close it. The interceptors and the base options of
-/// your client apply to each request.
+/// your client apply to each request, except a redirect to a different
+/// origin (see `Request.isCrossOriginRedirect`).
+///
+/// The base headers, the base query parameters, and the interceptors of
+/// your client can add a credential, for example an `Authorization`
+/// header. `AutoRedirectingWire` cannot see or remove it. Thus for a
+/// redirect to a different origin, the wire does not use them. It uses only
+/// the adapter and the time limits of your client. Thus the pins, the
+/// proxy, and the pool of connections stay. Each other interceptor, for
+/// example a cookie manager or a log, also does not see that request.
 ///
 /// The wire gives each response as an [Ok], also for a status of 400 or
 /// more. Use a status check, for example `assertStatus`, to make a failure.
@@ -44,6 +53,23 @@ import 'idle_limit.dart';
 /// - [Timeouts.request] applies to the full request, also to the body.
 ///
 /// A limit that is `null` keeps the limit of the `BaseOptions` of the client.
+///
+/// Do not send a request through `TrustedWire` with a [client] that other
+/// requests share. The client can keep the `HttpClient` that accepts each
+/// certificate, and use it for all later requests.
+///
+/// `PinnedWire` protects a [client] only if the client creates its
+/// `HttpClient` in the request. A shared client creates its `HttpClient` in
+/// its first request, and keeps it for all later requests. If the first
+/// request goes through a `PinnedWire`, all later requests keep its pins,
+/// also requests without the wire or with different pins. If it does not,
+/// the later requests have no pins. To pin the certificates of a shared
+/// client, give it the client of `PinnedWire.httpClient`:
+///
+/// ```dart
+/// final pinned = PinnedWire.httpClient(certificates: [pem]).valueOrNull!;
+/// final client = Dio()..httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => pinned);
+/// ```
 ///
 /// The wire implements [StreamWire]. Thus `Request.stream` gives the body
 /// as the server sends it.
@@ -117,7 +143,12 @@ final class DioWire implements StreamWire {
     }
 
     final stopListening = token?.onCancel(() => fire(_Signal.cancel));
-    final active = client ?? dio.Dio();
+    final shared = client;
+    final active = shared == null
+        ? dio.Dio()
+        : request.isCrossOriginRedirect
+        ? _foreign(shared)
+        : shared;
     void cleanup() {
       if (finished) return;
       finished = true;
@@ -244,6 +275,29 @@ Stream<List<int>> _guard(
     }),
   );
   return out.stream;
+}
+
+/// Returns a client for a redirect to a different origin, with no part of
+/// [client] that can add a credential.
+///
+/// The base headers, the base query parameters, and the interceptors of
+/// [client] can add a token. `AutoRedirectingWire` cannot see them, and
+/// cannot remove them. Thus the new client does not have them. It uses the
+/// adapter of [client], so that the pins, the proxy, and the pool of
+/// connections stay. It also keeps the time limits of [client]. The wire
+/// must not close the new client, because that closes the shared adapter.
+dio.Dio _foreign(dio.Dio client) {
+  final base = client.options;
+  return dio.Dio(
+      dio.BaseOptions(
+        connectTimeout: base.connectTimeout,
+        sendTimeout: base.sendTimeout,
+        receiveTimeout: base.receiveTimeout,
+        persistentConnection: base.persistentConnection,
+      ),
+    )
+    ..httpClientAdapter = client.httpClientAdapter
+    ..transformer = client.transformer;
 }
 
 /// Returns the response headers of [map], as the other transports give them.

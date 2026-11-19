@@ -191,6 +191,84 @@ void main() {
     });
   });
 
+  group('DioWire with a shared client and a redirect', () {
+    late MkServerContainer first;
+    late MkServerContainer other;
+    late dio.Dio client;
+    late int intercepted;
+
+    setUp(() {
+      first = MkServerContainer();
+      other = MkServerContainer();
+      intercepted = 0;
+      client =
+          dio.Dio(
+              dio.BaseOptions(headers: {'Authorization': 'Bearer base'}, queryParameters: {'api_key': 'base'}),
+            )
+            ..interceptors.add(
+              dio.InterceptorsWrapper(
+                onRequest: (options, handler) {
+                  intercepted++;
+                  options.headers['X-Api-Key'] = 'intercepted';
+                  handler.next(options);
+                },
+              ),
+            );
+    });
+
+    tearDown(() async {
+      client.close(force: true);
+      await first.stop();
+      await other.stop();
+    });
+
+    Future<(MkQuery, MkQuery)> follow(Uri Function(Uri firstHome, Uri otherHome) target) async {
+      final otherHome = (await other.start()).valueOrNull!;
+      final firstHome = (await first.start()).valueOrNull!;
+      first.next(MkAnswer(status: 302, headers: Headers.of({'Location': '${target(firstHome, otherHome)}'})));
+      first.next(MkAnswer.text(200, 'same'));
+      other.next(MkAnswer.text(200, 'other'));
+      final result = await Request(
+        uri: firstHome.resolve('start'),
+        wire: DioWire(client: client),
+      ).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 200);
+      final start = first.take().valueOrNull!;
+      final next = first.take().valueOrNull ?? other.take().valueOrNull!;
+      return (start, next);
+    }
+
+    test('does not send the credentials of the client to a different origin', () async {
+      final (start, next) = await follow((_, otherHome) => otherHome.resolve('steal'));
+      expect(start.headers.values('authorization'), ['Bearer base']);
+      expect(start.headers.values('x-api-key'), ['intercepted']);
+      expect(start.uri.queryParameters['api_key'], 'base');
+      expect(next.uri.path, '/steal');
+      expect(next.headers.values('authorization'), isEmpty);
+      expect(next.headers.values('x-api-key'), isEmpty);
+      expect(next.uri.queryParameters, isNot(contains('api_key')));
+      expect(intercepted, 1);
+    });
+
+    test('keeps the credentials of the client for a redirect to the same origin', () async {
+      final (_, next) = await follow((firstHome, _) => firstHome.resolve('moved'));
+      expect(next.uri.path, '/moved');
+      expect(next.headers.values('authorization'), ['Bearer base']);
+      expect(next.headers.values('x-api-key'), ['intercepted']);
+      expect(intercepted, 2);
+    });
+
+    test('does not close the shared client after a redirect to a different origin', () async {
+      await follow((_, otherHome) => otherHome.resolve('steal'));
+      // The answer 'same' of the setup is still in the queue.
+      final again = await Request(
+        uri: first.home.resolve('again'),
+        wire: DioWire(client: client),
+      ).fetch();
+      expect(again.valueOrNull?.text.valueOrNull, 'same');
+    });
+  });
+
   group('DioWire failures', () {
     test('gives an InvalidRequestFailure for a URI that is not absolute', () async {
       final result = await Request(uri: Uri.parse('/relative'), wire: const DioWire()).fetch();
