@@ -74,8 +74,9 @@ final class DefaultResponse implements Response {
   ///
   /// The charset of the `Content-Type` header selects the decoder, for
   /// example `iso-8859-1`. The default is UTF-8. For a charset that the
-  /// decoder does not know, for example `windows-1252`, it tries UTF-8.
-  /// Returns a [DecodeFailure] if the bytes are not valid for the decoder.
+  /// decoder does not know, for example `shift_jis`, it tries UTF-8. See
+  /// [decodeText] for the known charsets. Returns a [DecodeFailure] if the
+  /// bytes are not valid for the decoder.
   @override
   Result<String> get text => decodeText(bytes, charset: charsetOf(headers));
 
@@ -115,49 +116,71 @@ List<int> frozenBytes(List<int> bytes) => Uint8List.fromList(bytes).asUnmodifiab
 /// Decodes [bytes] as text with [charset], or with UTF-8 if [charset] is
 /// `null`.
 ///
-/// The decoder knows UTF-8, ISO-8859-1, US-ASCII, and Windows-1252, with
-/// their usual names, for example `utf8`, `latin1`, and `cp1252`. For
-/// Windows-1252, the decoder tries UTF-8 first, because some servers send
-/// UTF-8 with this name. A US-ASCII name decodes as Windows-1252, as in a
-/// browser, because such a body often has bytes above 127. For a different charset, the
-/// decoder tries UTF-8. A UTF-8 byte order mark at the start is not part of
-/// the text. Returns a [DecodeFailure] if the bytes are not valid.
+/// The decoder knows the names of UTF-8, Windows-1252, and ISO-8859-15 that
+/// a browser knows (see the WHATWG Encoding standard). The comparison of a
+/// name ignores letter case, `-`, `_`, and spaces. Thus `latin-1`,
+/// `ISO8859-1`, and `iso_8859-1` are one name.
+///
+/// As in a browser, the names of ISO-8859-1 and US-ASCII decode as
+/// Windows-1252. These bodies often have bytes of Windows-1252. For
+/// Windows-1252 and ISO-8859-15, the decoder tries UTF-8 first, because
+/// some servers send UTF-8 with these names. Text in these charsets is
+/// almost never valid UTF-8. For a different charset, the decoder tries
+/// UTF-8. A UTF-8 byte order mark at the start is not part of the text.
+/// Returns a [DecodeFailure] if the bytes are not valid.
 Result<String> decodeText(List<int> bytes, {String? charset}) {
-  final name = charset?.trim().toLowerCase();
-  if (name == 'windows-1252' || name == 'cp1252' || name == 'x-cp1252' || _asciiNames.contains(name)) {
-    // Some servers send UTF-8 with this label. Text in Windows-1252 is
-    // almost never valid UTF-8. Thus try UTF-8 first. A body labelled
-    // US-ASCII often has other bytes. Decode it as a browser does, as
-    // Windows-1252.
-    final text = decodeText(bytes);
-    return text.isOk ? text : Ok(_decodeWindows1252(bytes));
-  }
-  final encoding = switch (name) {
-    null || 'utf8' => utf8,
-    _ => Encoding.getByName(name) ?? utf8,
+  final label = charset == null ? null : _label(charset);
+  final table = switch (label) {
+    final name? when _windows1252Labels.contains(name) => _windows1252,
+    final name? when _latin9Labels.contains(name) => _latin9,
+    _ => null,
   };
+  if (table == null) return _decodeUtf8(bytes);
+  final text = _decodeUtf8(bytes);
+  return text.isOk ? text : Ok(_decodeSingleByte(bytes, table));
+}
+
+Result<String> _decodeUtf8(List<int> bytes) {
   try {
-    final text = encoding.decode(bytes);
-    return Ok(encoding == utf8 && text.startsWith('\uFEFF') ? text.substring(1) : text);
+    final text = utf8.decode(bytes);
+    return Ok(text.startsWith('\uFEFF') ? text.substring(1) : text);
   } on FormatException catch (error) {
-    return Err(DecodeFailure('The body is not valid ${encoding.name}.', cause: error));
+    return Err(DecodeFailure('The body is not valid utf-8.', cause: error));
   }
 }
 
-/// The names of US-ASCII. A browser decodes them as Windows-1252.
-const Set<String> _asciiNames = {
-  'us-ascii',
+/// Returns [charset] in lower case with no `-`, `_`, or white space.
+String _label(String charset) => charset.trim().toLowerCase().replaceAll(RegExp(r'[-_\s]'), '');
+
+/// The names that decode as Windows-1252: the names of Windows-1252,
+/// ISO-8859-1, and US-ASCII, as [_label] gives them.
+const Set<String> _windows1252Labels = {
+  'windows1252',
+  'cp1252',
+  'xcp1252',
+  'iso88591',
+  'iso88591:1987',
+  'isoir100',
+  'l1',
+  'latin1',
+  'csisolatin1',
+  'cp819',
+  'ibm819',
+  'usascii',
   'ascii',
   'us',
   'csascii',
-  'iso-ir-6',
-  'ansi_x3.4-1968',
-  'ansi_x3.4-1986',
-  'iso_646.irv:1991',
-  'iso646-us',
+  'isoir6',
+  'ansix3.41968',
+  'ansix3.41986',
+  'iso646.irv:1991',
+  'iso646us',
   'ibm367',
   'cp367',
 };
+
+/// The names of ISO-8859-15, as [_label] gives them.
+const Set<String> _latin9Labels = {'iso885915', 'l9', 'latin9', 'csisolatin9'};
 
 /// Returns the charset of the `Content-Type` header in [headers], or `null`.
 String? charsetOf(Headers headers) {
@@ -173,23 +196,26 @@ String? charsetOf(Headers headers) {
   return null;
 }
 
-/// Decodes [bytes] as Windows-1252.
+/// Decodes [bytes] with [table], the code points of the bytes from `0x80`
+/// to `0xFF` that differ from ISO-8859-1.
 ///
-/// Each byte is a valid character. A byte with no character in the
-/// standard, for example `0x81`, becomes the code point of the same value.
-String _decodeWindows1252(List<int> bytes) {
-  final codes = List<int>.filled(bytes.length, 0);
-  for (var i = 0; i < bytes.length; i++) {
-    final byte = bytes[i] & 0xff;
-    codes[i] = byte >= 0x80 && byte < 0xa0 ? _windows1252[byte - 0x80] : byte;
-  }
-  return String.fromCharCodes(codes);
-}
+/// Each byte is a valid character. A byte that [table] does not have is
+/// the code point of the same value.
+String _decodeSingleByte(List<int> bytes, Map<int, int> table) => String.fromCharCodes([
+  for (final byte in bytes) table[byte & 0xff] ?? byte & 0xff,
+]);
 
-/// The code points of the Windows-1252 bytes from `0x80` to `0x9F`.
-const List<int> _windows1252 = [
-  0x20ac, 0x81, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, //
-  0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8d, 0x017d, 0x8f, //
-  0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, //
-  0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x9d, 0x017e, 0x0178, //
-];
+/// The code points of the Windows-1252 bytes from `0x80` to `0x9F`. The
+/// bytes `0x81`, `0x8D`, `0x8F`, `0x90`, and `0x9D` have no character, and
+/// keep the code point of the same value.
+const Map<int, int> _windows1252 = {
+  0x80: 0x20ac, 0x82: 0x201a, 0x83: 0x0192, 0x84: 0x201e, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, //
+  0x88: 0x02c6, 0x89: 0x2030, 0x8a: 0x0160, 0x8b: 0x2039, 0x8c: 0x0152, 0x8e: 0x017d, //
+  0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201c, 0x94: 0x201d, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, //
+  0x98: 0x02dc, 0x99: 0x2122, 0x9a: 0x0161, 0x9b: 0x203a, 0x9c: 0x0153, 0x9e: 0x017e, 0x9f: 0x0178, //
+};
+
+/// The code points of the ISO-8859-15 bytes that differ from ISO-8859-1.
+const Map<int, int> _latin9 = {
+  0xa4: 0x20ac, 0xa6: 0x0160, 0xa8: 0x0161, 0xb4: 0x017d, 0xb8: 0x017e, 0xbc: 0x0152, 0xbd: 0x0153, 0xbe: 0x0178,
+};

@@ -87,6 +87,49 @@ void main() {
     });
   });
 
+  group('Response.text', () {
+    DefaultResponse response(List<int> bytes, [String? type]) =>
+        DefaultResponse(status: 200, headers: type == null ? const Headers.empty() : Headers.of({'Content-Type': type}), bytes: bytes);
+
+    test('uses the charset of the Content-Type header', () {
+      expect(response(latin1.encode('café'), 'text/plain; charset=iso-8859-1').text.valueOrNull, 'café');
+      expect(response(latin1.encode('café'), 'text/plain; charset="ISO-8859-1"').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café'), 'text/plain; charset=utf-8').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café')).text.valueOrNull, 'café');
+    });
+
+    test('removes a UTF-8 byte order mark', () {
+      expect(response([0xEF, 0xBB, 0xBF, ...utf8.encode('hi')]).text.valueOrNull, 'hi');
+    });
+
+    test('tries UTF-8 for a charset that is not known, and knows usual names', () {
+      expect(response(utf8.encode('café'), 'text/plain; charset=windows-1252').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café'), 'text/plain; charset=utf8').text.valueOrNull, 'café');
+      expect(response(latin1.encode('café'), 'text/plain; charset=latin1').text.valueOrNull, 'café');
+      expect(response([0xff], 'text/plain; charset=klingon').text.failureOrNull, isA<DecodeFailure>());
+    });
+
+    test('knows each style of the names of ISO-8859-1', () {
+      for (final name in ['latin-1', 'Latin1', 'ISO8859-1', 'iso_8859-1', 'ISO_8859-1:1987', 'l1', 'cp819', 'IBM819']) {
+        expect(response(latin1.encode('café'), 'text/plain; charset=$name').text.valueOrNull, 'café', reason: name);
+      }
+    });
+
+    test('decodes ISO-8859-1 as Windows-1252, as a browser does', () {
+      expect(response([0x93, 0x61, 0x94, 0x80], 'text/plain; charset=iso-8859-1').text.valueOrNull, '“a”€');
+    });
+
+    test('decodes ISO-8859-15', () {
+      for (final name in ['iso-8859-15', 'ISO8859-15', 'latin-9', 'l9']) {
+        expect(
+          response([0x63, 0x61, 0x66, 0xe9, 0x20, 0xa4, 0xbd], 'text/plain; charset=$name').text.valueOrNull,
+          'café €œ',
+          reason: name,
+        );
+      }
+    });
+  });
+
   group('WebLinkingResponse', () {
     Map<String, WebLink> links(String header) =>
         DefaultResponse(status: 200, headers: Headers.of({'Link': header})).webLinking.links;

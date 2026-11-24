@@ -3,6 +3,15 @@
 - Internal: Describe the time limits in the README.
 - Internal: Document that the time limits include the attempts and
   redirects that a client makes by itself.
+- Fix: `Response.text` knows the charset names that a browser knows, in
+  each style. The comparison ignores letter case, `-`, `_`, and spaces.
+  Thus `latin-1`, `ISO8859-1`, and `iso_8859-1` decode as ISO-8859-1.
+  Before, these names gave a `DecodeFailure` for a byte above 127. The
+  decoder also knows ISO-8859-15, for example `iso-8859-15` and `latin-9`.
+- Change: as in a browser, a body labelled ISO-8859-1 decodes as
+  Windows-1252, and UTF-8 is tried first, as for Windows-1252. Thus the
+  bytes from `0x80` to `0x9F` give, for example, `€` and `“`, not control
+  characters.
 
 ## 0.6.0
 
