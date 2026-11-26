@@ -12,6 +12,11 @@
   Windows-1252, and UTF-8 is tried first, as for Windows-1252. Thus the
   bytes from `0x80` to `0x9F` give, for example, `€` and `“`, not control
   characters.
+- Security fix: a `TrustedWire` inside a `PinnedWire` gives an
+  `InvalidRequestFailure` and sends nothing. Before, it accepted each
+  certificate, also one that the pins do not trust, and thus removed the
+  pins with no failure. A `TrustedWire` that wraps a `PinnedWire` does not
+  change.
 
 ## 0.6.0
 

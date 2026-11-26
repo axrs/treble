@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../core/http_failure.dart';
 import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
 import '../core/wire.dart';
+import 'pinned_wire.dart';
 
 /// A [Wire] that accepts each TLS certificate, also one that is not valid.
 ///
@@ -28,6 +30,11 @@ import '../core/wire.dart';
 /// a token function that sends a login request. A `TokenCache` runs its fetch in its own
 /// zone, and is safe. Give this wire to the transport only, as the base
 /// wire, for example `wire: TrustedWire(const HttpWire())`.
+///
+/// Inside a `PinnedWire`, this wire gives an [InvalidRequestFailure] and
+/// sends nothing. It would accept each certificate, also one that the pins
+/// do not trust, and thus remove the pins. A `TrustedWire` that wraps a
+/// `PinnedWire` does not change the pins (see `PinnedWire`).
 final class TrustedWire implements StreamWire {
   /// Creates a wire that sends through [origin].
   const TrustedWire(this.origin);
@@ -36,10 +43,17 @@ final class TrustedWire implements StreamWire {
   final Wire origin;
 
   @override
-  Future<Result<Response>> send(Request request) => _trusted(() => origin.send(request));
+  Future<Result<Response>> send(Request request) =>
+      PinnedWire.isActive ? Future.value(const Err(_insidePins)) : _trusted(() => origin.send(request));
 
   @override
-  Future<Result<StreamedResponse>> stream(Request request) => _trusted(() => origin.streamOrSend(request));
+  Future<Result<StreamedResponse>> stream(Request request) =>
+      PinnedWire.isActive ? Future.value(const Err(_insidePins)) : _trusted(() => origin.streamOrSend(request));
+
+  static const InvalidRequestFailure _insidePins = InvalidRequestFailure(
+    'A TrustedWire inside a PinnedWire would accept each certificate and remove the pins. '
+    'Remove the TrustedWire, or add it after the PinnedWire, so that it wraps the PinnedWire.',
+  );
 
   Future<T> _trusted<T>(Future<T> Function() body) {
     final parent = Zone.current;

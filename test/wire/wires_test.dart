@@ -855,6 +855,18 @@ void main() {
       expect(served, 0);
     });
 
+    test('a TrustedWire inside it does not remove the pins, and sends nothing', () async {
+      final pins = PinnedWire.decorator(certificates: [fixture('other_cert.pem')]);
+      final sent = await Request(uri: secureHome, wire: const HttpWire()).through(TrustedWire.new).through(pins).fetch();
+      expect(sent.failureOrNull, isA<InvalidRequestFailure>());
+      final streamed = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(TrustedWire.new).through(pins).stream();
+      expect(streamed.failureOrNull, isA<InvalidRequestFailure>());
+      expect(served, 0);
+    });
+
     test('keeps a copy of the certificates', () async {
       final bytes = fixture('cert.pem');
       final decorator = PinnedWire.decorator(certificates: [bytes]);

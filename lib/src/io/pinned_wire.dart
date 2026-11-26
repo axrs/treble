@@ -86,8 +86,9 @@ import '../wire/https_only_wire.dart';
 ///
 /// The wires inside this wire also run in its zone. Thus the pins apply to
 /// each redirect of an `AutoRedirectingWire` inside it, and a redirect to a
-/// server that the pins do not trust fails. Do not add a `TrustedWire`
-/// inside this wire. It accepts each certificate.
+/// server that the pins do not trust fails. A `TrustedWire` inside this
+/// wire would accept each certificate. Thus it gives an
+/// [InvalidRequestFailure] and sends nothing.
 ///
 /// The pins do not apply to code that runs in a different zone. A
 /// `TokenCache` runs its fetch in the zone where you created the cache, and
