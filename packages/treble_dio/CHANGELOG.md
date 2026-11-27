@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Fix: `DioWire` sends the type of a `MultipartBody`, with its boundary,
+  in place of a `Content-Type` header of the request. It also sends the
+  type of a `FormBody` if the header has a different media type, for
+  example `application/json` of an `Api`. Before, the server could not
+  read the body.
+
 ## 0.2.1
 
 - `DioWire` joins the values of a response header that the server sends on more than one line with `, `. Thus `Headers.first` gives all values. Each `Set-Cookie` and `Location` value stays apart.

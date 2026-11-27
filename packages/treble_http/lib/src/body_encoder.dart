@@ -19,8 +19,10 @@ Result<http.BaseRequest> encodeRequest(
   try {
     if (request.validate() case Err(:final failure)) return Err(failure);
     final http.BaseRequest encoded;
+    final EncodedBody body;
     switch (request.body.encode()) {
       case Ok(:final value):
+        body = value;
         encoded = _build(request, value, abortTrigger, onProgress);
       case Err(:final failure):
         return Err(failure);
@@ -29,6 +31,8 @@ Result<http.BaseRequest> encodeRequest(
     request.headers.toMap().forEach((name, values) {
       encoded.headers[name] = values.join(name == 'cookie' ? '; ' : ', ');
     });
+    final type = body.contentTypeFor(encoded.headers['content-type']);
+    if (type != null) encoded.headers['content-type'] = type;
     return Ok(encoded);
   } on Object catch (error) {
     return Err(

@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Fix: `HttpWire` sends the type of a `MultipartBody`, with its boundary,
+  in place of a `Content-Type` header of the request. It also sends the
+  type of a `FormBody` if the header has a different media type, for
+  example `application/json` of an `Api`. Before, the server could not
+  read the body.
+
 ## 0.3.1
 
 - `HttpWire` checks the time limits of a request before the client opens,

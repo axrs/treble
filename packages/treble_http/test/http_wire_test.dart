@@ -156,6 +156,29 @@ void main() {
       expect(body, contains('\r\n\r\nhi\r\n'));
     });
 
+    test('sends the boundary of a multipart body, not the type of the request', () async {
+      await send(
+        MultipartBody([const FieldPart('a', 'b')]),
+        headers: Headers.of({'Content-Type': 'application/json'}),
+      );
+      final type = seen.headers['content-type']!;
+      expect(type, startsWith('multipart/form-data; boundary='));
+      expect(latin1.decode(seen.bodyBytes), contains('--${type.split('boundary=').last}\r\n'));
+    });
+
+    test('sends the type of a form body, not a different type of the request', () async {
+      await send(
+        FormBody().param('a', 'b'),
+        headers: Headers.of({'Content-Type': 'application/json'}),
+      );
+      expect(seen.headers['content-type'], 'application/x-www-form-urlencoded; charset=utf-8');
+      await send(
+        FormBody().param('a', 'b'),
+        headers: Headers.of({'Content-Type': 'application/x-www-form-urlencoded'}),
+      );
+      expect(seen.headers['content-type'], 'application/x-www-form-urlencoded');
+    });
+
     test('gives an InvalidRequestFailure for bad data', () async {
       final json = await send(JsonBody(Object()));
       expect(json.failureOrNull, isA<InvalidRequestFailure>());

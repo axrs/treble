@@ -128,6 +128,33 @@ void main() {
       expect(query.text.valueOrNull, contains('Jeff'));
     });
 
+    test('sends the boundary of a multipart body, not the type of the request', () async {
+      await send(
+        MultipartBody([const FieldPart('a', 'b')]),
+        headers: Headers.of({'Content-Type': 'application/json'}),
+      );
+      final query = seen();
+      final type = query.headers.values('content-type');
+      expect(type, [startsWith('multipart/form-data; boundary=')]);
+      expect(query.text.valueOrNull, contains('--${type.single.split('boundary=').last}\r\n'));
+    });
+
+    test('sends the type of a form body, not a different type of the request', () async {
+      await send(
+        FormBody().param('a', 'b'),
+        headers: Headers.of({'Content-Type': 'application/json'}),
+      );
+      expect(seen().headers.values('content-type'), ['application/x-www-form-urlencoded; charset=utf-8']);
+    });
+
+    test('keeps a form type of the request', () async {
+      await send(
+        FormBody().param('a', 'b'),
+        headers: Headers.of({'Content-Type': 'application/x-www-form-urlencoded'}),
+      );
+      expect(seen().headers.values('content-type'), ['application/x-www-form-urlencoded']);
+    });
+
     test('works with the Treble wires and views', () async {
       container.next(MkAnswer.text(200, '{"id": 7}'));
       final home = (await container.start()).valueOrNull!;

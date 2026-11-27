@@ -329,13 +329,14 @@ Object? _data(EncodedBody body, void Function()? progress) {
 ///
 /// This function joins the values of one name with a comma. It joins
 /// `Cookie` values with a semicolon. A `Content-Type` header of the request
-/// replaces the content type of the body.
+/// replaces the content type of the body, except in the cases of
+/// [EncodedBody.contentTypeFor].
 Map<String, Object> _headers(Headers headers, EncodedBody body) {
   final map = <String, Object>{
     for (final MapEntry(:key, :value) in headers.toMap().entries) key: value.join(key == 'cookie' ? '; ' : ', '),
   };
-  final type = body.contentType;
-  if (type != null && !map.containsKey('content-type')) map['content-type'] = type;
+  final type = body.contentTypeFor(map['content-type'] as String?);
+  if (type != null) map['content-type'] = type;
   final encoding = body.contentEncoding;
   if (encoding != null && !map.containsKey('content-encoding')) map['content-encoding'] = encoding;
   final length = body.length;
