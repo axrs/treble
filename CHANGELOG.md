@@ -1,8 +1,7 @@
 ## Unreleased
 
-- Internal: Describe the time limits in the README.
-- Internal: Document that the time limits include the attempts and
-  redirects that a client makes by itself.
+## 0.6.1
+
 - Fix: `Response.text` knows the charset names that a browser knows, in
   each style. The comparison ignores letter case, `-`, `_`, and spaces.
   Thus `latin-1`, `ISO8859-1`, and `iso_8859-1` decode as ISO-8859-1.
