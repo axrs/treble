@@ -46,17 +46,23 @@ abstract class RequestBody {
 /// The data is a list of [bytes] or a [stream] of bytes.
 final class EncodedBody {
   /// Creates data from [bytes] with an optional [contentType] and an
-  /// optional [contentEncoding].
-  const EncodedBody.bytes(List<int> this.bytes, {this.contentType, this.contentEncoding})
-    : stream = null,
-      _length = null;
+  /// optional [contentEncoding]. See [fixesMediaType].
+  const EncodedBody.bytes(
+    List<int> this.bytes, {
+    this.contentType,
+    this.contentEncoding,
+    this.fixesMediaType = false,
+  }) : stream = null,
+       _length = null;
 
   /// Creates data from [stream] with an optional [contentType], an optional
-  /// [contentEncoding], and an optional [length] in bytes.
+  /// [contentEncoding], and an optional [length] in bytes. See
+  /// [fixesMediaType].
   const EncodedBody.stream(
     Stream<List<int>> this.stream, {
     this.contentType,
     this.contentEncoding,
+    this.fixesMediaType = false,
     int? length,
   }) : bytes = null,
        _length = length;
@@ -69,8 +75,42 @@ final class EncodedBody {
 
   /// The value of the `Content-Type` header, or `null`.
   ///
-  /// A `Content-Type` header of the request replaces this value.
+  /// A `Content-Type` header of the request replaces this value, except in
+  /// the cases that [contentTypeFor] gives.
   final String? contentType;
+
+  /// Whether the bytes can only have the media type of [contentType].
+  ///
+  /// If `true`, a `Content-Type` header of the request with a different
+  /// media type does not replace [contentType]. A header with the same
+  /// media type and different parameters, for example a different
+  /// `charset`, replaces it. A [FormBody] sets this value.
+  final bool fixesMediaType;
+
+  /// Returns the `Content-Type` value that a transport sends, if [header]
+  /// is the `Content-Type` header of the request, or `null`.
+  ///
+  /// The value is [header], except in these cases:
+  ///
+  /// - [header] is `null`. Then the value is [contentType].
+  /// - [contentType] has a `boundary` parameter, for example the type of a
+  ///   [MultipartBody]. The body makes a new boundary each time that it
+  ///   encodes the data, so [header] cannot have the correct boundary.
+  /// - [fixesMediaType] is `true`, and [header] has a different media type.
+  ///
+  /// An example is a `Content-Type: application/json` header of an `Api`.
+  /// Without these cases, the server cannot read a [MultipartBody] or a
+  /// [FormBody] with it.
+  String? contentTypeFor(String? header) {
+    final type = contentType;
+    if (type == null || header == null) return header ?? type;
+    final parts = type.split(';');
+    if (parts.skip(1).any((part) => part.split('=').first.trim().toLowerCase() == 'boundary')) return type;
+    if (fixesMediaType && _mediaTypeOf(header) != _mediaTypeOf(type)) return type;
+    return header;
+  }
+
+  static String _mediaTypeOf(String type) => type.split(';').first.trim().toLowerCase();
 
   /// The value of the `Content-Encoding` header, for example `gzip`, or
   /// `null`.
@@ -205,6 +245,7 @@ final class FormBody extends RequestBody {
         ].join('&'),
       ),
       contentType: 'application/x-www-form-urlencoded; charset=utf-8',
+      fixesMediaType: true,
     ),
   );
 

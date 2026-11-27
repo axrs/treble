@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
@@ -84,6 +86,34 @@ void main() {
       final query = mock.take().valueOrNull!;
       expect(query, hasBodyBytes([1, 2, 3]));
       expect(query.headers.values('content-type'), ['application/x-test']);
+    });
+
+    test('sends the boundary of a multipart body, not the type of the request', () async {
+      mock
+        ..next(MkAnswer())
+        ..next(MkAnswer());
+      final json = Headers.of({'Content-Type': 'application/json'});
+      await api.post('files', body: MultipartBody([const FieldPart('a', 'b')]), headers: json);
+      final query = mock.take().valueOrNull!;
+      final type = query.headers.values('content-type');
+      expect(type, [startsWith('multipart/form-data; boundary=')]);
+      expect(utf8.decode(query.body), contains('--${type.single.split('boundary=').last}\r\n'));
+      await api.post('files', body: JsonBody({'a': 1}), headers: Headers.of({'Content-Type': 'application/x-json'}));
+      expect(mock.take().valueOrNull!.headers.values('content-type'), ['application/x-json']);
+    });
+
+    test('sends the type of a form body, not a different type of the request', () async {
+      mock
+        ..next(MkAnswer())
+        ..next(MkAnswer());
+      final json = Headers.of({'Content-Type': 'application/json'});
+      await api.post('files', body: FormBody().param('a', 'b'), headers: json);
+      expect(mock.take().valueOrNull!.headers.values('content-type'), [
+        'application/x-www-form-urlencoded; charset=utf-8',
+      ]);
+      final form = Headers.of({'Content-Type': 'Application/X-WWW-Form-Urlencoded'});
+      await api.post('files', body: FormBody().param('a', 'b'), headers: form);
+      expect(mock.take().valueOrNull!.headers.values('content-type'), ['Application/X-WWW-Form-Urlencoded']);
     });
 
     test('works with the wires of an Api', () async {

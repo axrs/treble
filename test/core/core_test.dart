@@ -370,6 +370,20 @@ void main() {
       expect(next.copyWith(fields: const {}).fields, isEmpty);
     });
 
+    test('EncodedBody.contentTypeFor keeps the boundary and a fixed media type', () {
+      const plain = EncodedBody.bytes([], contentType: 'application/json');
+      expect(plain.contentTypeFor(null), 'application/json');
+      expect(plain.contentTypeFor('application/vnd.api+json'), 'application/vnd.api+json');
+      const none = EncodedBody.bytes([]);
+      expect(none.contentTypeFor('text/plain'), 'text/plain');
+      expect(none.contentTypeFor(null), isNull);
+      const parts = EncodedBody.bytes([], contentType: 'multipart/form-data; BOUNDARY = x');
+      expect(parts.contentTypeFor('multipart/form-data'), 'multipart/form-data; BOUNDARY = x');
+      final form = FormBody().encode().valueOrNull!;
+      expect(form.contentTypeFor('application/json'), form.contentType);
+      expect(form.contentTypeFor(' application/x-www-form-urlencoded ; charset=latin1'), contains('latin1'));
+    });
+
     test('MultipartBody encodes each part between boundaries', () {
       final body = MultipartBody([
         const FieldPart('name', 'jeff'),

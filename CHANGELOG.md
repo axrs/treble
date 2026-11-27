@@ -1,5 +1,14 @@
 ## Unreleased
 
+- Fix: a request with a `MultipartBody` or a `FormBody` and a
+  `Content-Type` header, for example `application/json` of an `Api`, sent
+  that header. The server could not read the body. Now `MkWire` sends the
+  type of a multipart body, with its boundary. It sends the type of a form
+  body if the header has a different media type.
+- Add `EncodedBody.contentTypeFor`, which gives the `Content-Type` that a
+  transport sends, and `EncodedBody.fixesMediaType` for a body type that
+  you define.
+
 ## 0.6.1
 
 - Fix: `Response.text` knows the charset names that a browser knows, in

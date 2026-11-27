@@ -83,9 +83,10 @@ final class MkWire with MkQueue implements MkAnswers, Wire {
     } else {
       bytes.add(encoded.bytes ?? const []);
     }
-    final type = encoded.contentType;
     var sent = request.headers;
-    if (type != null && !sent.contains('content-type')) sent = sent.add('content-type', type);
+    final header = sent.contains('content-type') ? sent.values('content-type').join(', ') : null;
+    final type = encoded.contentTypeFor(header);
+    if (type != null && type != header) sent = sent.reset('content-type').add('content-type', type);
     final encoding = encoded.contentEncoding;
     if (encoding != null && !sent.contains('content-encoding')) sent = sent.add('content-encoding', encoding);
     final query = MkQuery(
