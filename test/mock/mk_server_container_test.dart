@@ -235,12 +235,18 @@ void main() {
         final client = pooledClient(maxConnectionsPerHost: 1);
         addTearDown(client.close);
         final fromMock = (await Request(uri: base, wire: mock).fetch()).valueOrNull!;
-        final fromServer = (await Request(uri: home, wire: HttpWire(client: client)).fetch()).valueOrNull!;
+        final fromServer = (await Request(
+          uri: home,
+          wire: HttpWire(client: client),
+        ).fetch()).valueOrNull!;
         for (final reply in [fromMock, fromServer]) {
           expect(reply.status, status);
           expect(reply.bytes, isEmpty);
         }
-        final next = await Request(uri: home, wire: HttpWire(client: client)).fetch();
+        final next = await Request(
+          uri: home,
+          wire: HttpWire(client: client),
+        ).fetch();
         expect(next.valueOrNull?.text.valueOrNull, 'next');
       });
     }
@@ -257,11 +263,17 @@ void main() {
         final home = (await container.start()).valueOrNull!;
         final client = pooledClient(maxConnectionsPerHost: 1);
         addTearDown(client.close);
-        final fromServer = await Request(uri: home, wire: HttpWire(client: client)).fetch();
+        final fromServer = await Request(
+          uri: home,
+          wire: HttpWire(client: client),
+        ).fetch();
         expect(fromServer.valueOrNull?.status, status);
         expect(fromServer.valueOrNull?.headers.first('etag'), '"v1"');
         expect(fromServer.valueOrNull?.bytes, isEmpty);
-        final next = await Request(uri: home, wire: HttpWire(client: client)).fetch();
+        final next = await Request(
+          uri: home,
+          wire: HttpWire(client: client),
+        ).fetch();
         expect(next.valueOrNull?.text.valueOrNull, 'next');
       });
     }
@@ -273,11 +285,17 @@ void main() {
       final home = (await container.start()).valueOrNull!;
       final client = pooledClient(maxConnectionsPerHost: 1);
       addTearDown(client.close);
-      final head = (await Request(uri: home, method: HttpMethod.head, wire: HttpWire(client: client)).fetch())
-          .valueOrNull!;
+      final head = (await Request(
+        uri: home,
+        method: HttpMethod.head,
+        wire: HttpWire(client: client),
+      ).fetch()).valueOrNull!;
       expect(head.bytes, isEmpty);
       expect(head.headers.first('content-length'), '5');
-      final next = await Request(uri: home, wire: HttpWire(client: client)).fetch();
+      final next = await Request(
+        uri: home,
+        wire: HttpWire(client: client),
+      ).fetch();
       expect(next.valueOrNull?.text.valueOrNull, 'next');
     });
 

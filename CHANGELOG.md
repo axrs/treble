@@ -7,6 +7,7 @@
 - Internal: Write the documentation comments in ASD-STE100 Simplified
   Technical English.
 - `HttpFailure` implements `Exception`.
+- Internal: Code formatted.
 
 ## 0.7.0
 

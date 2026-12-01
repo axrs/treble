@@ -140,7 +140,9 @@ void main() {
 
     test('does not give the cookie of one caller to the later callers', () async {
       final mock = MkWire()
-        ..next(MkAnswer(headers: Headers.of({'Set-Cookie': 'session=one', 'X-Kept': 'yes'}), body: utf8.encode('page')));
+        ..next(
+          MkAnswer(headers: Headers.of({'Set-Cookie': 'session=one', 'X-Kept': 'yes'}), body: utf8.encode('page')),
+        );
       final caching = CachingWire.decorator();
       Request request() => Request(uri: base, wire: mock).through(caching);
       final first = (await request().fetch()).valueOrNull!;
@@ -373,7 +375,11 @@ void main() {
         uri: Uri.parse('https://api.test/item'),
         method: method,
         // Each wire makes its own cache, as FcWire() with no cache does.
-        wire: FcWire(origin, flush: flush, cache: FcCache(path: directory.path)),
+        wire: FcWire(
+          origin,
+          flush: flush,
+          cache: FcCache(path: directory.path),
+        ),
       );
       gate = Completer<void>();
       final slow = request(HttpMethod.get).fetch();
@@ -567,22 +573,27 @@ void main() {
       (RegExp(r'^/v1/users$'), 'users/7', false),
     ]) {
       for (final fc in [false, true]) {
-        test('$pattern ${flushed ? 'flushes' : 'does not flush'} for POST $post (${fc ? 'FcWire' : 'CachingWire'})',
-            () async {
-          var version = 0;
-          final origin = FakeWire.handler(
-            (request) async => Ok(DefaultResponse.text(status: 200, body: '${request.method.value} ${++version}')),
-          );
-          final decorator = fc
-              ? FcWire.decorator(flush: pattern, cache: FcCache(path: dir.path))
-              : CachingWire.decorator(flush: pattern);
-          final api = Api(base: Uri.parse('https://api.test/v1'), wire: origin).through(decorator);
-          // The kept response is of a path that the pattern does not match.
-          expect((await api.get('items')).valueOrNull?.text.valueOrNull, 'GET 1');
-          await api.post(post);
-          final after = (await api.get('items')).valueOrNull?.text.valueOrNull;
-          expect(after, flushed ? 'GET 3' : 'GET 1');
-        });
+        test(
+          '$pattern ${flushed ? 'flushes' : 'does not flush'} for POST $post (${fc ? 'FcWire' : 'CachingWire'})',
+          () async {
+            var version = 0;
+            final origin = FakeWire.handler(
+              (request) async => Ok(DefaultResponse.text(status: 200, body: '${request.method.value} ${++version}')),
+            );
+            final decorator = fc
+                ? FcWire.decorator(
+                    flush: pattern,
+                    cache: FcCache(path: dir.path),
+                  )
+                : CachingWire.decorator(flush: pattern);
+            final api = Api(base: Uri.parse('https://api.test/v1'), wire: origin).through(decorator);
+            // The kept response is of a path that the pattern does not match.
+            expect((await api.get('items')).valueOrNull?.text.valueOrNull, 'GET 1');
+            await api.post(post);
+            final after = (await api.get('items')).valueOrNull?.text.valueOrNull;
+            expect(after, flushed ? 'GET 3' : 'GET 1');
+          },
+        );
       }
     }
   });
@@ -657,7 +668,10 @@ void main() {
         if (dir.existsSync()) dir.deleteSync(recursive: true);
       });
       final api = Api(base: base, wire: server(['old'])).through(
-        FcWire.decorator(flush: RegExp('save'), cache: FcCache(path: dir.path)),
+        FcWire.decorator(
+          flush: RegExp('save'),
+          cache: FcCache(path: dir.path),
+        ),
       );
       expect(await run(api), 'new');
     });
@@ -669,8 +683,10 @@ void main() {
         return Ok(DefaultResponse.text(status: 200, body: 'v$calls'));
       });
       final store = MemoryResponseStore();
-      final request = Request(uri: base.replace(path: '/flush'), wire: wire)
-          .through(CachingWire.decorator(flush: RegExp('flush'), store: store));
+      final request = Request(
+        uri: base.replace(path: '/flush'),
+        wire: wire,
+      ).through(CachingWire.decorator(flush: RegExp('flush'), store: store));
       expect(await body(request), 'v1');
       expect(store.length, 1);
     });
@@ -686,14 +702,20 @@ void main() {
 
     var gets = 0;
 
-    Api api(List<String> version) => Api(
-      base: base,
-      wire: FakeWire.handler((request) {
-        if (request.method == HttpMethod.post) version[0] = 'new';
-        if (request.method == HttpMethod.get) gets++;
-        return Ok(DefaultResponse.text(status: 200, body: version.single));
-      }),
-    ).through(FcWire.decorator(flush: RegExp('save'), cache: FcCache(path: dir.path)));
+    Api api(List<String> version) =>
+        Api(
+          base: base,
+          wire: FakeWire.handler((request) {
+            if (request.method == HttpMethod.post) version[0] = 'new';
+            if (request.method == HttpMethod.get) gets++;
+            return Ok(DefaultResponse.text(status: 200, body: version.single));
+          }),
+        ).through(
+          FcWire.decorator(
+            flush: RegExp('save'),
+            cache: FcCache(path: dir.path),
+          ),
+        );
 
     Future<String?> text(Future<Result<Response>> result) async => (await result).valueOrNull?.text.valueOrNull;
 
@@ -741,7 +763,8 @@ void main() {
     tearDown(() => root.deleteSync(recursive: true));
 
     int mode(FileSystemEntity entity) => entity.statSync().mode & 0x1ff;
-    Future<void> chmod(String mode, Directory dir) async => expect((await Process.run('chmod', [mode, dir.path])).exitCode, 0);
+    Future<void> chmod(String mode, Directory dir) async =>
+        expect((await Process.run('chmod', [mode, dir.path])).exitCode, 0);
 
     test('makes a new directory and its files private to the user', () async {
       final dir = Directory('${root.path}/a/b');
@@ -773,9 +796,10 @@ void main() {
         await chmod(shared, dir);
         expect(await cache.read('label'), isNull);
         expect(await cache.write('label', [7]), isFalse);
-        final served = await Request(uri: base, wire: MkWire()..next(MkAnswer.text(200, 'server')))
-            .through(FcWire.decorator(cache: cache))
-            .fetch();
+        final served = await Request(
+          uri: base,
+          wire: MkWire()..next(MkAnswer.text(200, 'server')),
+        ).through(FcWire.decorator(cache: cache)).fetch();
         expect(served.valueOrNull?.text.valueOrNull, 'server');
       });
     }
@@ -862,7 +886,9 @@ void main() {
 
     test('removes the temporary files of each version of the cache', () async {
       final names = ['${'0' * 32}.tmp-1-2', '${'1' * 32}.tmp-1-2-3', '${'2' * 32}.tmp-1-2-3-0a1b2c3d'];
-      final temps = [for (final name in names) File('${dir.path}/$name')..writeAsBytesSync([9])];
+      final temps = [
+        for (final name in names) File('${dir.path}/$name')..writeAsBytesSync([9]),
+      ];
       expect(await FcCache(path: dir.path).invalidate(), isTrue);
       for (final temp in temps) {
         expect(temp.existsSync(), isFalse, reason: temp.path);

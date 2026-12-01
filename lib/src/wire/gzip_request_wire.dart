@@ -80,7 +80,10 @@ final class GzipRequestWire implements StreamWire {
     if (length != null && length < minBytes) return request;
     // A Content-Length header gives the size before compression. The
     // transport sets the correct size of the compressed body.
-    return request.copyWith(body: GzipBody(body, level: level), headers: request.headers.reset('Content-Length'));
+    return request.copyWith(
+      body: GzipBody(body, level: level),
+      headers: request.headers.reset('Content-Length'),
+    );
   }
 }
 

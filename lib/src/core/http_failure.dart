@@ -59,8 +59,7 @@ final class TimeoutFailure extends HttpFailure {
 /// A failure because the caller cancelled the request.
 final class CancelledFailure extends HttpFailure {
   /// Creates a failure with [message] and an optional [cause].
-  const CancelledFailure([super.message = 'The request was cancelled.'])
-    : super(cause: null);
+  const CancelledFailure([super.message = 'The request was cancelled.']) : super(cause: null);
 }
 
 /// A failure because a wire or a body threw an error.

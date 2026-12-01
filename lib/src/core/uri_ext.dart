@@ -113,7 +113,8 @@ extension RequestUri on Uri {
   static String _encode(String part) => part.splitMapJoin(
     _escape,
     onMatch: (match) => match[0]!,
-    onNonMatch: (text) => text.isEmpty ? '' : Uri(scheme: 'http', host: 'x', pathSegments: ['a$text']).path.substring(2),
+    onNonMatch: (text) =>
+        text.isEmpty ? '' : Uri(scheme: 'http', host: 'x', pathSegments: ['a$text']).path.substring(2),
   );
 
   static final RegExp _escape = RegExp('%[0-9A-Fa-f]{2}');

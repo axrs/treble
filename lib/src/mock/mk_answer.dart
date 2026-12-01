@@ -22,8 +22,7 @@ final class MkAnswer {
        body = frozenBytes(body);
 
   /// Creates an answer with [status] and the UTF-8 bytes of [body].
-  factory MkAnswer.text(int status, String body) =>
-      MkAnswer(status: status, body: utf8.encode(body));
+  factory MkAnswer.text(int status, String body) => MkAnswer(status: status, body: utf8.encode(body));
 
   /// Creates an answer with [status] and [json] encoded as a JSON body.
   ///

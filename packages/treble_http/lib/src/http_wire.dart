@@ -255,9 +255,7 @@ Stream<List<int>> _guard(
 /// contain commas.
 Headers _headers(http.BaseResponse reply) => Headers.of({
   for (final MapEntry(:key, :value) in reply.headers.entries)
-    key: key.toLowerCase() == 'set-cookie'
-        ? reply.headersSplitValues[key] ?? [value]
-        : value,
+    key: key.toLowerCase() == 'set-cookie' ? reply.headersSplitValues[key] ?? [value] : value,
 });
 
 /// The failure of a transport with `followRedirects: true` inside an
@@ -283,9 +281,10 @@ HttpFailure _failure(Object error, _Signal? signal) => switch (error) {
     'The request time was too long.',
     cause: error,
   ),
-  http.ClientException(:final message)
-      when message.toLowerCase().contains('timed out') =>
-    TimeoutFailure(message, cause: error),
+  http.ClientException(:final message) when message.toLowerCase().contains('timed out') => TimeoutFailure(
+    message,
+    cause: error,
+  ),
   http.ClientException(:final message) => ConnectionFailure(
     message,
     cause: error,

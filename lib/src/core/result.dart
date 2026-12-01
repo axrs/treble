@@ -99,8 +99,7 @@ final class Ok<T> extends Result<T> {
   Result<R> map<R>(R Function(T value) f) => Ok(f(value));
 
   @override
-  Future<Result<R>> flatMap<R>(FutureOr<Result<R>> Function(T value) f) async =>
-      f(value);
+  Future<Result<R>> flatMap<R>(FutureOr<Result<R>> Function(T value) f) async => f(value);
 
   @override
   Result<R> andThen<R>(Result<R> Function(T value) f) => f(value);
@@ -136,8 +135,7 @@ final class Err<T> extends Result<T> {
   Result<R> map<R>(R Function(T value) f) => Err(failure);
 
   @override
-  Future<Result<R>> flatMap<R>(FutureOr<Result<R>> Function(T value) f) async =>
-      Err(failure);
+  Future<Result<R>> flatMap<R>(FutureOr<Result<R>> Function(T value) f) async => Err(failure);
 
   @override
   Result<R> andThen<R>(Result<R> Function(T value) f) => Err(failure);

@@ -88,8 +88,11 @@ void main() {
   });
 
   group('Response.text', () {
-    DefaultResponse response(List<int> bytes, [String? type]) =>
-        DefaultResponse(status: 200, headers: type == null ? const Headers.empty() : Headers.of({'Content-Type': type}), bytes: bytes);
+    DefaultResponse response(List<int> bytes, [String? type]) => DefaultResponse(
+      status: 200,
+      headers: type == null ? const Headers.empty() : Headers.of({'Content-Type': type}),
+      bytes: bytes,
+    );
 
     test('uses the charset of the Content-Type header', () {
       expect(response(latin1.encode('café'), 'text/plain; charset=iso-8859-1').text.valueOrNull, 'café');
@@ -168,7 +171,10 @@ void main() {
 
     test('removes credentials for a redirect to a different origin', () async {
       mock
-        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})), condition: hasPath('/a'))
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+          condition: hasPath('/a'),
+        )
         ..next(MkAnswer());
       await api.get('a', headers: Headers.of({'Cookie': 'id=1'}));
       final hop = last();
@@ -263,7 +269,10 @@ void main() {
       ).through(FcWire.decorator(cache: cache)).fetch()).valueOrNull?.text.valueOrNull;
       expect(await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'one'))), 'one');
       expect(await get('https://two.test/d', MkWire()..next(MkAnswer.text(200, 'two'))), 'two');
-      expect(await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'other user')), token: 'b'), 'other user');
+      expect(
+        await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'other user')), token: 'b'),
+        'other user',
+      );
       expect(await get('https://one.test/d', MkWire()), 'one');
       final names = dir.listSync().map((f) => f.uri.pathSegments.last).toList();
       expect(names.every((name) => RegExp(r'^[0-9a-f]{32}$').hasMatch(name)), isTrue);
@@ -341,8 +350,7 @@ void main() {
         return Ok(DefaultResponse(status: 200));
       });
       final caching = CachingWire.decorator();
-      Future<void> get(Headers headers) =>
-          Request(uri: base, wire: wire, headers: headers).through(caching).fetch();
+      Future<void> get(Headers headers) => Request(uri: base, wire: wire, headers: headers).through(caching).fetch();
       await get(Headers.of({'Accept': 'x', 'X-A': '1'}));
       await get(Headers.of({'x-a': '1', 'accept': 'x'}));
       expect(calls, 1);
@@ -457,7 +465,10 @@ void main() {
   group('bug fixes', () {
     test('an inner token wire does not add its token to a different origin', () async {
       final mock = MkWire()
-        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})), condition: hasPath('/a'))
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+          condition: hasPath('/a'),
+        )
         ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://api.test/b'})), condition: hasPath('/x'))
         ..next(MkAnswer());
       await Api(base: base, wire: mock)
@@ -528,7 +539,14 @@ void main() {
 
     test('MkWire joins the values of one header, as a transport does', () async {
       final mock = MkWire()..next(MkAnswer());
-      await Request(uri: base, wire: mock, headers: Headers.of({'X-List': ['a', 'b'], 'Cookie': ['a=1', 'b=2']})).fetch();
+      await Request(
+        uri: base,
+        wire: mock,
+        headers: Headers.of({
+          'X-List': ['a', 'b'],
+          'Cookie': ['a=1', 'b=2'],
+        }),
+      ).fetch();
       final query = mock.take().valueOrNull!;
       expect(query, allOf(hasHeader('x-list', ['a, b']), hasHeader('cookie', ['a=1; b=2'])));
     });
@@ -551,15 +569,21 @@ void main() {
       addTearDown(container.stop);
       final home = (await container.start()).valueOrNull!;
       container.next(MkAnswer());
-      await Request(uri: home, wire: const HttpWire(), headers: Headers.of({'Accept': 'text/html, application/json'})).fetch();
+      await Request(
+        uri: home,
+        wire: const HttpWire(),
+        headers: Headers.of({'Accept': 'text/html, application/json'}),
+      ).fetch();
       expect(container.take().valueOrNull, hasHeader('accept', ['text/html, application/json']));
     });
 
     test('VerboseWire hides a header name in any letter case', () async {
       final log = <Object?>[];
-      await Request(uri: base, wire: const FakeWire(), headers: Headers.of({'x-secret': 'tok'}))
-          .through((origin) => VerboseWire(origin, log: log.add, hidden: {'X-Secret'}))
-          .fetch();
+      await Request(
+        uri: base,
+        wire: const FakeWire(),
+        headers: Headers.of({'x-secret': 'tok'}),
+      ).through((origin) => VerboseWire(origin, log: log.add, hidden: {'X-Secret'})).fetch();
       expect(log.first, allOf(contains('<hidden>'), isNot(contains('tok'))));
     });
 
@@ -642,9 +666,12 @@ void main() {
         expect(text, isNot(contains(secret)));
       }
       log.clear();
-      await Request(uri: base, method: HttpMethod.post, wire: const FakeWire(), body: JsonBody({'token': 't-9'}))
-          .through(VerboseWire.decorator(log: log.add))
-          .fetch();
+      await Request(
+        uri: base,
+        method: HttpMethod.post,
+        wire: const FakeWire(),
+        body: JsonBody({'token': 't-9'}),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
       expect(log.first, isNot(contains('t-9')));
     });
 
@@ -736,9 +763,15 @@ void main() {
         [1, 2, 3],
         [4, 5, 6],
       ]);
-      final reply = (await const BodyLimitWire(origin, maxBytes: 5).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      final reply = (await const BodyLimitWire(
+        origin,
+        maxBytes: 5,
+      ).stream(Request(uri: base, wire: origin))).valueOrNull!;
       expect((await reply.read()).failureOrNull, isA<BodyTooLargeFailure>());
-      final small = (await const BodyLimitWire(origin, maxBytes: 6).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      final small = (await const BodyLimitWire(
+        origin,
+        maxBytes: 6,
+      ).stream(Request(uri: base, wire: origin))).valueOrNull!;
       expect((await small.read()).valueOrNull?.bytes, [1, 2, 3, 4, 5, 6]);
     });
 

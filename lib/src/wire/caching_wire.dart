@@ -32,8 +32,7 @@ final class CachingWire implements Wire {
   /// Creates a wire that sends through [origin].
   ///
   /// If [store] is `null`, the wire creates its own [MemoryResponseStore].
-  CachingWire(this.origin, {this.flush, ResponseStore? store})
-    : store = store ?? MemoryResponseStore();
+  CachingWire(this.origin, {this.flush, ResponseStore? store}) : store = store ?? MemoryResponseStore();
 
   /// Returns a [WireDecorator] that makes a [CachingWire] with these options.
   ///

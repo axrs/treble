@@ -245,8 +245,7 @@ final class Request {
   ///
   /// Each new wire wraps the wires before it. Thus the last wire that you
   /// add receives the request first.
-  Request through(WireDecorator decorator) =>
-      copyWith(decorators: [...decorators, decorator]);
+  Request through(WireDecorator decorator) => copyWith(decorators: [...decorators, decorator]);
 
   /// Checks that a transport can send this request.
   ///

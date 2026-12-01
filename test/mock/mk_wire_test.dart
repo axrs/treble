@@ -167,7 +167,12 @@ void main() {
     MkQuery query(String body) => MkQuery(method: HttpMethod.post, uri: base, body: body.codeUnits);
 
     test('hasJson matches the decoded body and refuses text that is not JSON', () {
-      expect(query('{"a": [1, 2]}'), hasJson({'a': [1, 2]}));
+      expect(
+        query('{"a": [1, 2]}'),
+        hasJson({
+          'a': [1, 2],
+        }),
+      );
       expect(query('{"a": 1}'), hasJson(containsPair('a', 1)));
       expect(query('not json'), isNot(hasJson(anything)));
     });

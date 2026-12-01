@@ -52,8 +52,7 @@ final class Headers {
   bool contains(String name) => first(name) != null;
 
   /// Returns a copy that has one more [value] for the header [name].
-  Headers add(String name, Object value) =>
-      Headers._(List.unmodifiable([..._entries, MapEntry(name, '$value')]));
+  Headers add(String name, Object value) => Headers._(List.unmodifiable([..._entries, MapEntry(name, '$value')]));
 
   /// Returns a copy in which [value] is the only value of the header [name].
   Headers set(String name, Object value) => reset(name).add(name, value);
@@ -64,8 +63,7 @@ final class Headers {
   );
 
   /// Returns a copy that also has all headers of [other].
-  Headers addAll(Headers other) =>
-      Headers._(List.unmodifiable([..._entries, ...other._entries]));
+  Headers addAll(Headers other) => Headers._(List.unmodifiable([..._entries, ...other._entries]));
 
   /// Returns the headers as a map from each name to its values.
   ///
@@ -78,8 +76,7 @@ final class Headers {
     return map;
   }
 
-  static bool _same(String left, String right) =>
-      left.toLowerCase() == right.toLowerCase();
+  static bool _same(String left, String right) => left.toLowerCase() == right.toLowerCase();
 
   @override
   bool operator ==(Object other) {
@@ -87,8 +84,7 @@ final class Headers {
       return false;
     }
     for (var i = 0; i < _entries.length; i++) {
-      if (!_same(_entries[i].key, other._entries[i].key) ||
-          _entries[i].value != other._entries[i].value) {
+      if (!_same(_entries[i].key, other._entries[i].key) || _entries[i].value != other._entries[i].value) {
         return false;
       }
     }
@@ -101,6 +97,5 @@ final class Headers {
   );
 
   @override
-  String toString() =>
-      _entries.map((entry) => '${entry.key}: ${entry.value}').join('\n');
+  String toString() => _entries.map((entry) => '${entry.key}: ${entry.value}').join('\n');
 }

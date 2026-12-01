@@ -28,8 +28,7 @@ final class FakeWire implements Wire {
   ///
   /// The [handler] can return a failure, for example a [TimeoutFailure], to
   /// test the failure pathways of your code.
-  const FakeWire.handler(FutureOr<Result<Response>> Function(Request request) this.handler)
-    : _response = null;
+  const FakeWire.handler(FutureOr<Result<Response>> Function(Request request) this.handler) : _response = null;
 
   static final Response _ok = DefaultResponse(status: 200);
 

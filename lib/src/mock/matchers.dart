@@ -10,8 +10,7 @@ import 'mk_query.dart';
 /// Matches an [MkQuery] that has the HTTP method [method].
 ///
 /// The [method] can be an [HttpMethod], a [String], or a [Matcher].
-Matcher hasMethod(Object method) =>
-    isA<MkQuery>().having((query) => query.method.value, 'method', method);
+Matcher hasMethod(Object method) => isA<MkQuery>().having((query) => query.method.value, 'method', method);
 
 /// Matches an [MkQuery] that has the HTTP method [method] and the path
 /// [path].
@@ -25,8 +24,7 @@ Matcher hasMethod(Object method) =>
 Matcher hasRoute(Object method, Object path) => allOf(hasMethod(method), hasPath(path));
 
 /// Matches an [MkQuery] whose URI path matches [matcher].
-Matcher hasPath(Object matcher) =>
-    isA<MkQuery>().having((query) => query.uri.path, 'path', matcher);
+Matcher hasPath(Object matcher) => isA<MkQuery>().having((query) => query.uri.path, 'path', matcher);
 
 /// Matches an [MkQuery] whose query parameter [name] has values that match
 /// [matcher].
@@ -48,8 +46,7 @@ Matcher hasHeader(String name, Object matcher) => isA<MkQuery>().having(
 );
 
 /// Matches an [MkQuery] whose body text matches [matcher].
-Matcher hasBody(Object matcher) =>
-    isA<MkQuery>().having((query) => query.text.valueOrNull, 'body', matcher);
+Matcher hasBody(Object matcher) => isA<MkQuery>().having((query) => query.text.valueOrNull, 'body', matcher);
 
 /// Matches an [MkQuery] whose body, decoded as JSON, matches [matcher].
 ///
@@ -94,8 +91,7 @@ final class _HasJson extends Matcher {
 }
 
 /// Matches an [MkQuery] whose body bytes match [matcher].
-Matcher hasBodyBytes(Object matcher) =>
-    isA<MkQuery>().having((query) => query.body, 'body bytes', matcher);
+Matcher hasBodyBytes(Object matcher) => isA<MkQuery>().having((query) => query.body, 'body bytes', matcher);
 
 /// Matches an [MkAnswer] whose body text matches [matcher].
 Matcher answerHasBody(Object matcher) => isA<MkAnswer>().having(

@@ -70,7 +70,10 @@ Future<void> main() async {
   // 2. One shared Dio client keeps the connection open between requests.
   server.ports.clear();
   final client = pooledDio(maxConnectionsPerHost: 2);
-  final base = Request(uri: home, wire: DioWire(client: client)).through(RetryWire.decorator(attempts: 2));
+  final base = Request(
+    uri: home,
+    wire: DioWire(client: client),
+  ).through(RetryWire.decorator(attempts: 2));
   for (var i = 0; i < 5; i++) {
     await base.copyWith(uri: home.appendPath('item')).fetch();
   }

@@ -34,7 +34,8 @@ final class BodyLimitWire implements StreamWire {
 
   /// Returns a [WireDecorator] that makes a [BodyLimitWire] with a limit of
   /// [maxBytes].
-  static WireDecorator decorator({required int maxBytes}) => (origin) => BodyLimitWire(origin, maxBytes: maxBytes);
+  static WireDecorator decorator({required int maxBytes}) =>
+      (origin) => BodyLimitWire(origin, maxBytes: maxBytes);
 
   /// The wire that receives the request.
   final Wire origin;

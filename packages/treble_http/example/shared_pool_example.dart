@@ -59,10 +59,14 @@ final class ApiClient {
           connectTimeout: const Duration(seconds: 5),
         ),
       ) {
-    _api = Api(base: home, wire: HttpWire(client: _pool.client))
-        .through(UserAgentWire.decorator(agent: 'Example/1.0'))
-        .through(ETagCachingWire.decorator())
-        .through(RetryWire.decorator(attempts: 2));
+    _api =
+        Api(
+              base: home,
+              wire: HttpWire(client: _pool.client),
+            )
+            .through(UserAgentWire.decorator(agent: 'Example/1.0'))
+            .through(ETagCachingWire.decorator())
+            .through(RetryWire.decorator(attempts: 2));
   }
 
   /// The owner of the pooled client. All requests use its client.
@@ -95,7 +99,10 @@ Future<void> main() async {
   // 2. A shared pooled client keeps the connection open between requests.
   server.ports.clear();
   final pool = SharedClient(create: () => pooledClient(maxConnectionsPerHost: 2));
-  final pooled = Request(uri: home, wire: HttpWire(client: pool.client));
+  final pooled = Request(
+    uri: home,
+    wire: HttpWire(client: pool.client),
+  );
   for (var i = 0; i < 5; i++) {
     await pooled.copyWith(uri: home.appendPath('item')).fetch();
   }

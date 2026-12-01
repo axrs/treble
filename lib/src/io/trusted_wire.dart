@@ -60,8 +60,7 @@ final class TrustedWire implements StreamWire {
     return HttpOverrides.runZoned(
       body,
       createHttpClient: (context) =>
-          parent.run(() => HttpClient(context: context))
-            ..badCertificateCallback = (_, _, _) => true,
+          parent.run(() => HttpClient(context: context))..badCertificateCallback = (_, _, _) => true,
     );
   }
 }

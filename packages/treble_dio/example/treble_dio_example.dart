@@ -23,7 +23,10 @@ Future<void> main() async {
         },
       ),
     );
-  final base = Request(uri: home, wire: DioWire(client: client));
+  final base = Request(
+    uri: home,
+    wire: DioWire(client: client),
+  );
 
   final name = await base
       .copyWith(uri: home.appendPath('users').queryParam('id', 1))

@@ -47,14 +47,13 @@ void main() {
       }),
     );
 
-    Future<Result<Response>> send(RequestBody body, {Headers? headers}) =>
-        Request(
-          uri: home,
-          method: HttpMethod.post,
-          body: body,
-          headers: headers ?? const Headers.empty(),
-          wire: wire,
-        ).fetch();
+    Future<Result<Response>> send(RequestBody body, {Headers? headers}) => Request(
+      uri: home,
+      method: HttpMethod.post,
+      body: body,
+      headers: headers ?? const Headers.empty(),
+      wire: wire,
+    ).fetch();
 
     test('maps the reply to a response', () async {
       final response = (await send(const EmptyBody())).valueOrNull!;
@@ -313,13 +312,12 @@ void main() {
       await server.close(force: true);
     });
 
-    Request request(String path, {CancelToken? token, Duration? read}) =>
-        Request(
-          uri: base.appendPath(path),
-          wire: wire,
-          cancelToken: token,
-          timeouts: Timeouts(request: read),
-        );
+    Request request(String path, {CancelToken? token, Duration? read}) => Request(
+      uri: base.appendPath(path),
+      wire: wire,
+      cancelToken: token,
+      timeouts: Timeouts(request: read),
+    );
 
     Future<void> expectStillWorks() async {
       final result = await request('ok').fetch();
@@ -442,9 +440,10 @@ void main() {
       final source = StreamController<List<int>>();
       source.add([1, 2, 3]);
       final token = CancelToken();
-      final pending = request('upload', token: token)
-          .copyWith(method: HttpMethod.post, body: StreamBody(source.stream))
-          .fetch();
+      final pending = request(
+        'upload',
+        token: token,
+      ).copyWith(method: HttpMethod.post, body: StreamBody(source.stream)).fetch();
       Timer(const Duration(milliseconds: 150), token.cancel);
       expect((await pending).failureOrNull, isA<CancelledFailure>());
       unawaited(source.close());

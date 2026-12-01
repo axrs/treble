@@ -555,9 +555,10 @@ void main() {
 
     test('does not follow a Location with the scheme of the request and no host after //', () async {
       final mock = MkWire()..next(redirect('https://'));
-      final result = await Request(uri: Uri.parse('https://a.test/x'), wire: mock)
-          .through(AutoRedirectingWire.new)
-          .fetch();
+      final result = await Request(
+        uri: Uri.parse('https://a.test/x'),
+        wire: mock,
+      ).through(AutoRedirectingWire.new).fetch();
       expect(result.valueOrNull?.status, 302);
       expect(mock.queries, 1);
     });
@@ -671,7 +672,14 @@ void main() {
 
     test('AutoRedirectingWire does not follow a reply with two Location headers', () async {
       final mock = MkWire()
-        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': ['/a', 'https://other.test/b']})))
+        ..next(
+          MkAnswer(
+            status: 302,
+            headers: Headers.of({
+              'Location': ['/a', 'https://other.test/b'],
+            }),
+          ),
+        )
         ..next(MkAnswer.text(200, 'followed'));
       final result = await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
       expect(result.valueOrNull?.status, 302);
@@ -886,7 +894,10 @@ void main() {
 
     test('a TrustedWire inside it does not remove the pins, and sends nothing', () async {
       final pins = PinnedWire.decorator(certificates: [fixture('other_cert.pem')]);
-      final sent = await Request(uri: secureHome, wire: const HttpWire()).through(TrustedWire.new).through(pins).fetch();
+      final sent = await Request(
+        uri: secureHome,
+        wire: const HttpWire(),
+      ).through(TrustedWire.new).through(pins).fetch();
       expect(sent.failureOrNull, isA<InvalidRequestFailure>());
       final streamed = await Request(
         uri: secureHome,

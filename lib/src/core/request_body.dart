@@ -224,8 +224,7 @@ final class FormBody extends RequestBody {
   final Map<String, List<String>> fields;
 
   /// Returns a copy that has new [fields].
-  FormBody copyWith({Map<String, List<String>>? fields}) =>
-      FormBody(fields ?? this.fields);
+  FormBody copyWith({Map<String, List<String>>? fields}) => FormBody(fields ?? this.fields);
 
   /// Returns a copy that has one more [value] for the field [name].
   FormBody param(String name, Object value) => FormBody({
@@ -264,8 +263,7 @@ final class MultipartBody extends RequestBody {
   final List<Part> parts;
 
   /// Returns a copy that has new [parts].
-  MultipartBody copyWith({List<Part>? parts}) =>
-      MultipartBody(parts ?? this.parts);
+  MultipartBody copyWith({List<Part>? parts}) => MultipartBody(parts ?? this.parts);
 
   @override
   Result<EncodedBody> encode() {
@@ -309,8 +307,7 @@ final class MultipartBody extends RequestBody {
     return 'treble-boundary-$suffix';
   }
 
-  static String _escape(String value) =>
-      value.replaceAll(RegExp(r'\r\n|\r|\n'), '%0D%0A').replaceAll('"', '%22');
+  static String _escape(String value) => value.replaceAll(RegExp(r'\r\n|\r|\n'), '%0D%0A').replaceAll('"', '%22');
 
   @override
   String toString() => '<${parts.length} parts>';
@@ -334,8 +331,7 @@ final class StreamBody extends RequestBody {
   bool get repeatable => false;
 
   @override
-  Result<EncodedBody> encode() =>
-      Ok(EncodedBody.stream(stream, length: length));
+  Result<EncodedBody> encode() => Ok(EncodedBody.stream(stream, length: length));
 
   @override
   String toString() => '<stream>';

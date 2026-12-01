@@ -9,8 +9,7 @@ import 'package:treble_http/treble_http.dart';
 ///
 /// Use [TrustedWire] only for tests. It removes the protection of HTTPS.
 Future<void> main() async {
-  String fixture(String name) =>
-      Platform.script.resolve('../../../test/fixtures/$name').toFilePath();
+  String fixture(String name) => Platform.script.resolve('../../../test/fixtures/$name').toFilePath();
   final context = SecurityContext()
     ..useCertificateChain(fixture('cert.pem'))
     ..usePrivateKey(fixture('key.pem'));

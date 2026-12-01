@@ -17,7 +17,8 @@ final class UserAgentWire implements StreamWire {
   /// ```dart
   /// request.through(UserAgentWire.decorator(agent: 'MyApp/1.0'));
   /// ```
-  static WireDecorator decorator({String agent = 'Treble'}) => (origin) => UserAgentWire(origin, agent: agent);
+  static WireDecorator decorator({String agent = 'Treble'}) =>
+      (origin) => UserAgentWire(origin, agent: agent);
 
   /// The wire that receives the changed request.
   final Wire origin;

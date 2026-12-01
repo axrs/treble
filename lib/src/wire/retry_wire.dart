@@ -63,7 +63,8 @@ final class RetryWire implements StreamWire {
     int attempts = 3,
     Duration delay = const Duration(milliseconds: 500),
     bool Function(Result<Response> result) retryWhen = defaultRetryWhen,
-  }) => (origin) => RetryWire(origin, attempts: attempts, delay: delay, retryWhen: retryWhen);
+  }) =>
+      (origin) => RetryWire(origin, attempts: attempts, delay: delay, retryWhen: retryWhen);
 
   /// The wire that receives the request.
   final Wire origin;

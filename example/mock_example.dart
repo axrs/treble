@@ -4,8 +4,7 @@ import 'package:treble/mock.dart';
 import 'package:treble_http/treble_http.dart';
 
 /// Matches an [MkAnswer] that has the status [status].
-Matcher answerHasStatus(int status) =>
-    isA<MkAnswer>().having((answer) => answer.status, 'status', status);
+Matcher answerHasStatus(int status) => isA<MkAnswer>().having((answer) => answer.status, 'status', status);
 
 /// Uses a mock server that gives different answers to different requests,
 /// then examines the requests that the server received.
@@ -62,9 +61,7 @@ Future<void> main() async {
   final refused = await Request(uri: home.appendPath('users'), wire: const HttpWire()).fetch();
   print('No credentials: ${refused.valueOrNull?.status}');
 
-  final created = await users
-      .copyWith(method: HttpMethod.post, body: JsonBody({'name': 'Jeff'}))
-      .fetch();
+  final created = await users.copyWith(method: HttpMethod.post, body: JsonBody({'name': 'Jeff'})).fetch();
   final location = created.valueOrNull?.headers.first('Location') ?? '';
   print('Created: ${created.valueOrNull?.status} at $location');
 
@@ -95,9 +92,7 @@ Future<void> main() async {
   );
 
   // Take all queries that got the same answer.
-  final reads = container
-      .takeAll(answer: answerHasBody(contains('"roles"')))
-      .valueOrNull;
+  final reads = container.takeAll(answer: answerHasBody(contains('"roles"'))).valueOrNull;
   print('Reads with roles: ${reads?.length}');
 
   // Without a matcher, take() returns the oldest query that remains.

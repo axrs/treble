@@ -29,7 +29,11 @@ void main() {
   test('HttpWire.unchecked releases a reply that arrives after a cancel', () async {
     final client = _SlowClient(const Duration(milliseconds: 50));
     final token = CancelToken();
-    final pending = Request(uri: uri, wire: HttpWire.unchecked(client: client), cancelToken: token).fetch();
+    final pending = Request(
+      uri: uri,
+      wire: HttpWire.unchecked(client: client),
+      cancelToken: token,
+    ).fetch();
     Timer(const Duration(milliseconds: 10), token.cancel);
     expect((await pending).failureOrNull, isA<CancelledFailure>());
     await client.released.future.timeout(const Duration(seconds: 2));
@@ -48,7 +52,10 @@ void main() {
 
   test('HttpWire.unchecked gives a reply that arrives in time', () async {
     final client = _SlowClient(Duration.zero);
-    final result = await Request(uri: uri, wire: HttpWire.unchecked(client: client)).stream();
+    final result = await Request(
+      uri: uri,
+      wire: HttpWire.unchecked(client: client),
+    ).stream();
     expect(result.valueOrNull?.status, 200);
     expect(client.released.isCompleted, isFalse);
     await result.valueOrNull!.discard();

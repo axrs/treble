@@ -57,7 +57,8 @@ final class TokenAuthWire implements StreamWire {
     FutureOr<Result<String>> Function(String stale)? refresh,
     String header = 'Authorization',
     String scheme = 'Bearer',
-  }) => (origin) => TokenAuthWire(origin, token: token, refresh: refresh, header: header, scheme: scheme);
+  }) =>
+      (origin) => TokenAuthWire(origin, token: token, refresh: refresh, header: header, scheme: scheme);
 
   /// The wire that receives the changed request.
   final Wire origin;

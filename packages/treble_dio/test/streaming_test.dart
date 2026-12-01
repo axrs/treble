@@ -42,7 +42,10 @@ void main() {
       }
     });
     client = dio.Dio();
-    api = Api(base: Uri.parse('http://127.0.0.1:${server.port}'), wire: DioWire(client: client));
+    api = Api(
+      base: Uri.parse('http://127.0.0.1:${server.port}'),
+      wire: DioWire(client: client),
+    );
   });
 
   tearDown(() async {
@@ -78,7 +81,10 @@ void main() {
   });
 
   test('the read timeout stops a slow body', () async {
-    final reply = (await api.stream('chunks', timeouts: const Timeouts(request: Duration(milliseconds: 100)))).valueOrNull!;
+    final reply = (await api.stream(
+      'chunks',
+      timeouts: const Timeouts(request: Duration(milliseconds: 100)),
+    )).valueOrNull!;
     expect((await reply.read()).failureOrNull, isA<TimeoutFailure>());
     await expectStillWorks();
   });

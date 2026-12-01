@@ -57,8 +57,7 @@ http.BaseRequest _build(
     encoded = _StreamRequest(method, uri, watchStream(stream ?? partsOf(bytes), progress), trigger)
       ..contentLength = stream == null ? bytes.length : body.length;
   } else if (stream != null) {
-    encoded = _StreamRequest(method, uri, stream, trigger)
-      ..contentLength = body.length;
+    encoded = _StreamRequest(method, uri, stream, trigger)..contentLength = body.length;
   } else {
     final buffered = http.AbortableRequest(method, uri, abortTrigger: trigger);
     final bytes = body.bytes;

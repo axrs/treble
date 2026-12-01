@@ -10,8 +10,7 @@ final class ETagCachingWire extends HeaderBasedCachingWire {
   /// Creates a wire that sends through `origin`.
   ///
   /// If `store` is `null`, the wire creates its own store.
-  ETagCachingWire(super.origin, {super.store})
-    : super(versionHeader: 'ETag', conditionHeader: 'If-None-Match');
+  ETagCachingWire(super.origin, {super.store}) : super(versionHeader: 'ETag', conditionHeader: 'If-None-Match');
 
   /// Returns a [WireDecorator] that makes an [ETagCachingWire] with these options.
   ///

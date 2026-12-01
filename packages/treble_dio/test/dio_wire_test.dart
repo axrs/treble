@@ -158,18 +158,22 @@ void main() {
     test('works with the Treble wires and views', () async {
       container.next(MkAnswer.text(200, '{"id": 7}'));
       final home = (await container.start()).valueOrNull!;
-      final id = await Request(uri: home, wire: DioWire(client: client))
-          .through(UserAgentWire.decorator(agent: 'Test/1'))
-          .fetch()
-          .andThen((r) => r.rest.assertStatus(200))
-          .andThen(
-            (r) => r.json.decode(
-              (json) => switch (json) {
-                {'id': final int id} => Ok(id),
-                _ => const Err<int>(DecodeFailure('no id')),
-              },
-            ),
-          );
+      final id =
+          await Request(
+                uri: home,
+                wire: DioWire(client: client),
+              )
+              .through(UserAgentWire.decorator(agent: 'Test/1'))
+              .fetch()
+              .andThen((r) => r.rest.assertStatus(200))
+              .andThen(
+                (r) => r.json.decode(
+                  (json) => switch (json) {
+                    {'id': final int id} => Ok(id),
+                    _ => const Err<int>(DecodeFailure('no id')),
+                  },
+                ),
+              );
       expect(id.valueOrNull, 7);
       expect(seen().headers.first('user-agent'), 'Test/1');
     });
@@ -494,7 +498,13 @@ void main() {
     });
 
     test('follows a redirect only if followRedirects is true', () async {
-      expect((await request('redirect', wire: DioWire(client: client, followRedirects: true)).fetch()).valueOrNull?.text.valueOrNull, 'ok');
+      expect(
+        (await request(
+          'redirect',
+          wire: DioWire(client: client, followRedirects: true),
+        ).fetch()).valueOrNull?.text.valueOrNull,
+        'ok',
+      );
       final kept = await request('redirect', wire: DioWire(client: client)).fetch();
       expect(kept.valueOrNull?.status, 302);
     });

@@ -41,8 +41,7 @@ final class FcWire implements Wire {
   /// [cache].
   ///
   /// If [cache] is `null`, the wire uses the default [FcCache] directory.
-  FcWire(this.origin, {this.flush, FcCache? cache})
-    : cache = cache ?? FcCache();
+  FcWire(this.origin, {this.flush, FcCache? cache}) : cache = cache ?? FcCache();
 
   /// Returns a [WireDecorator] that makes an [FcWire] with these options.
   ///

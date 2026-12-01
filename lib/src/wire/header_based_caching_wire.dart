@@ -52,8 +52,7 @@ abstract base class HeaderBasedCachingWire implements Wire {
 
   @override
   Future<Result<Response>> send(Request request) async {
-    if (request.method != HttpMethod.get ||
-        request.headers.contains(conditionHeader)) {
+    if (request.method != HttpMethod.get || request.headers.contains(conditionHeader)) {
       return origin.send(request);
     }
     if (request.cancelToken?.isCancelled ?? false) return const Err(CancelledFailure());
