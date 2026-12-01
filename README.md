@@ -9,52 +9,378 @@ influenced its request API, its wires, and its mock server.
 - A mock server lets you test your code with real HTTP.
 - You choose the transport. The core package has no HTTP client.
 
-## Send a request
+## Packages
 
-A `Request` is immutable. It has a URI, a method, headers, a body, time
-limits, a cancel token, and a wire. The wire sends the request. Use
-`copyWith` to change a part, and `fetch` to send it.
+| Package | Contents |
+| --- | --- |
+| `treble` | Requests, responses, results, wires, views, and the mock server. |
+| `treble_http` (`packages/treble_http`) | `HttpWire`, a transport that uses `package:http`. |
+| `treble_dio` (`packages/treble_dio`) | `DioWire`, a transport that uses `package:dio`. |
+
+Add `treble` and one transport package. Only the transport package
+downloads its HTTP client.
+
+Each transport library also exports `package:treble/treble.dart` and
+`package:treble/wires.dart`. Thus most code needs one import:
 
 ```dart
-final result = await Request(
-  uri: Uri.parse('https://example.com').appendPath('users').queryParam('page', 2),
-  method: HttpMethod.post,
+import 'package:treble_http/treble_http.dart'; // or treble_dio
+```
+
+`package:treble_http/io.dart` also exports `package:treble/io.dart`. Import
+`package:treble/mock.dart` for the mock types and matchers.
+
+## Libraries
+
+| Library | Contents |
+| --- | --- |
+| `package:treble/treble.dart` | Requests, responses, and results. |
+| `package:treble/wires.dart` | The wires. |
+| `package:treble/mock.dart` | `MkWire`, `FakeWire`, the mock types, and the matchers. |
+| `package:treble/io.dart` | The parts that need `dart:io`. |
+
+## Quick start
+
+Make one `Api` for each HTTP API. It keeps the base address, the transport,
+the wires, the headers, and the time limits. Then call `get`, `post`, `put`,
+`patch`, or `delete` with a path.
+
+```dart
+import 'package:treble_http/treble_http.dart';
+
+final api = Api(
+  base: Uri.parse('https://example.com/v1'),
+  wire: const HttpWire(),
   headers: Headers.of({'Accept': 'application/json'}),
-  body: JsonBody({'name': 'Jeff'}),
-  wire: wire,
-).fetch();
-switch (result) {
-  case Ok(:final value):
-    print(value.status);
-  case Err(:final failure):
-    print(failure.message);
+).through(RetryWire.decorator());
+
+Future<void> main() async {
+  final users = await api.get('users', query: {'page': 2});
+  print(users.map((r) => r.status).valueOr(0));
+
+  final user = await api
+      .post('users', body: JsonBody({'name': 'Jeff'}))
+      .andThen((r) => r.rest.assertStatus(201))
+      .andThen((r) => r.json.decode(User.fromJson));
+  switch (user) {
+    case Ok(:final value):
+      print('Created ${value.name}.');
+    case Err(:final failure):
+      print(failure.message);
+  }
 }
 ```
 
-An `Api` makes a `Request` for each call from a base address, common
-headers, and time limits.
+An `Api` is immutable. Use `copyWith` and `through` to make a changed copy.
+A header of one call replaces the `Api` header of the same name. Use
+`api.request(...)` to get the `Request` without sending it.
+
+## Send a request
+
+An `Api` makes a `Request` for each call. You can also make a `Request`
+yourself. Each request needs a transport wire. The examples in this file use
+`HttpWire` from `treble_http`.
 
 ```dart
-final api = Api(base: Uri.parse('https://example.com/v1'), wire: wire);
-final user = await api.get('users/7', query: {'expand': 'roles'});
+import 'package:treble_http/treble_http.dart';
+
+Future<void> main() async {
+  final result = await Request(
+    uri: Uri.parse('https://example.com').appendPath('users').queryParam('page', 2),
+    method: HttpMethod.post,
+    headers: Headers.of({'Accept': 'application/json'}),
+    body: JsonBody({'name': 'Jeff'}),
+    wire: const HttpWire(),
+  ).fetch();
+  switch (result) {
+    case Ok(:final value):
+      print(value.status);
+    case Err(:final failure):
+      print(failure.message);
+  }
+}
 ```
 
 A body can be `TextBody`, `BytesBody`, `JsonBody`, `FormBody`,
-`MultipartBody`, `StreamBody`, or `GzipBody`. A body keeps a copy of its
-data that cannot change. Extend `RequestBody` to send a different format.
+`MultipartBody`, or `StreamBody`. A body keeps a copy of its data that
+cannot change. Thus a change to your list or map after you make the body
+does not change the request.
 
-## Read the result
-
-`fetch` does not throw. It returns an `Ok` with the `Response`, or an `Err`
-with an `HttpFailure`. `map`, `andThen`, `flatMap`, and `recover` chain
-the next operation. A future result has the same methods.
+Extend `RequestBody` to send a different format. The `encode` method
+returns the bytes and the content type.
 
 ```dart
-final status = await request.fetch().map((r) => r.status).valueOr(0);
+final class CborBody extends RequestBody {
+  const CborBody(this.value);
+
+  final Object? value;
+
+  @override
+  Result<EncodedBody> encode() => Ok(
+    EncodedBody.bytes(cbor.encode(value), contentType: 'application/cbor'),
+  );
+}
 ```
 
-`text` uses the charset of the `Content-Type` header. The default is UTF-8.
-Use `Request.stream` to read a large body as it arrives.
+Use `EncodedBody.stream` for data that is a stream. Set `repeatable` to
+`false` if `encode` can supply the data only one time.
+
+A body that sends bytes as base64 text uses the same procedure. Treble does
+not supply this body.
+
+```dart
+final class Base64Body extends RequestBody {
+  const Base64Body(this.bytes);
+
+  final List<int> bytes;
+
+  @override
+  Result<EncodedBody> encode() => Ok(
+    EncodedBody.bytes(
+      ascii.encode(base64.encode(bytes)),
+      contentType: 'application/base64',
+    ),
+  );
+}
+
+final result = await Request(
+  uri: Uri.parse('https://example.com/files'),
+  method: HttpMethod.put,
+  body: Base64Body(utf8.encode('Hello, Treble!')),
+  wire: const HttpWire(),
+).fetch();
+```
+
+A `Content-Type` header of the request replaces the content type of the
+body. The full example is in `example/base64_body_example.dart`.
+
+## Read a response
+
+A view checks or decodes a response. Each method returns a `Result`.
+
+```dart
+final checked = response.rest.assertStatus(200);
+final data = response.json.json();
+final user = response.json.decode(User.fromJson);
+final titles = response.xml.xpath('/page/title/text()');
+final next = response.webLinking.links['next']?.uri;
+```
+
+The `bytes` of a response cannot change.
+
+`text` uses the charset of the `Content-Type` header, for example
+`iso-8859-1`. The default is UTF-8. UTF-16 and UTF-32 are not supported,
+also for `xml`.
+
+A `Result` also has `isOk`, `isErr`, and `valueOr(fallback)`.
+
+```dart
+final status = (await request.fetch()).map((r) => r.status).valueOr(0);
+```
+
+### Post JSON and decode the reply
+
+This example sends a `CreateUser` as a JSON body. If the server replies
+with status 201, the example decodes the body as a `User`.
+
+```dart
+final class CreateUser {
+  const CreateUser({required this.name, required this.email});
+
+  final String name;
+  final String email;
+
+  Map<String, Object?> toJson() => {'name': name, 'email': email};
+}
+
+final class User {
+  const User({required this.id, required this.name, required this.email});
+
+  final int id;
+  final String name;
+  final String email;
+
+  static Result<User> fromJson(Object? json) => switch (json) {
+    {
+      'id': final int id,
+      'name': final String name,
+      'email': final String email,
+    } =>
+      Ok(User(id: id, name: name, email: email)),
+    _ => const Err(DecodeFailure('The JSON body is not a user.')),
+  };
+}
+
+Future<Result<User>> createUser(Api api, CreateUser user) => api
+    .post('users', body: JsonBody(user.toJson()))
+    .andThen((r) => r.rest.assertStatus(201))
+    .andThen((r) => r.json.decode(User.fromJson));
+```
+
+Each `andThen` operates only on an `Ok`. You can call it on the future that
+`fetch` returns, so the chain needs no inner `await`. Thus the first failure stops the
+sequence, and `createUser` returns it. The failure is the failure from
+`fetch`, a `StatusFailure` for a different status, or a `DecodeFailure`
+for a body that is not a user.
+
+```dart
+const jeff = CreateUser(name: 'Jeff', email: 'jeff@example.com');
+switch (await createUser(api, jeff)) {
+  case Ok(value: final user):
+    print('Created the user ${user.id}.');
+  case Err(failure: StatusFailure(:final status, :final response)):
+    print('Refused: $status Body: ${response.text.valueOrNull}');
+  case Err(:final failure):
+    print('Failed: $failure');
+}
+```
+
+The full example, with a mock server, is in
+`example/json_user_example.dart`.
+
+### Handle statuses
+
+Often a client error such as 409 or 422 needs a different pathway. Treble
+gives two styles. Both return a `Result`.
+
+A `switch` on the response selects a pathway for each status. The
+`statusClass` getter selects a range of statuses. The compiler makes you
+add a `_` case for the statuses that you do not expect.
+
+```dart
+Result<CreateOutcome> toOutcome(Response r) => switch (r) {
+  Response(status: 201) => r.json.decode(User.fromJson).map(Created.new),
+  Response(status: 409) => Ok(Conflict(r.text.valueOr(''))),
+  Response(status: 422) => r.json.decode(Invalid.fromJson),
+  Response(statusClass: StatusClass.serverError) => Err(ServerDownFailure(r.status)),
+  _ => Err(StatusFailure(response: r, expected: '<201> or <409> or <422>')),
+};
+
+final outcome = await request.fetch().andThen(toOutcome);
+```
+
+The `dispatch` method selects a handler from a map. It tries `statuses`,
+then `classes`, then `otherwise`. If no handler matches, it returns a
+`StatusFailure`.
+
+```dart
+final outcome = await request.fetch().andThen(
+  (r) => r.rest.dispatch<CreateOutcome>(
+    statuses: {
+      201: (r) => r.json.decode(User.fromJson).map(Created.new),
+      409: (r) => Ok(Conflict(r.text.valueOr(''))),
+    },
+    classes: {StatusClass.clientError: (r) => r.json.decode(Invalid.fromJson)},
+  ),
+);
+```
+
+If a client error is a failure, use a status assertion. `assertStatus`,
+`assertStatusIn`, `assertStatusThat`, and `assertSuccess` return a
+`StatusFailure` that contains the response. Use `recover` to change an
+expected failure into a value.
+
+```dart
+final user = await request
+    .fetch()
+    .andThen((r) => r.rest.assertStatusIn({200, 201}))
+    .recover((failure) => switch (failure) {
+  StatusFailure(status: 409, :final response) => findExisting(response),
+  _ => Err(failure),
+});
+```
+
+The full example is in `example/status_pathways_example.dart`.
+
+### Stream a large response
+
+`fetch`, `get`, and the other methods read the full body into memory. For a
+large body, for example a file download, use `stream`. It returns a
+`StreamedResponse` when the headers arrive. Its `body` gives the bytes as
+the server sends them.
+
+```dart
+import 'dart:io';
+
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final saved = await api
+    .stream('files/report.pdf')
+    .flatMap((reply) => reply.assertSuccess())
+    .flatMap((reply) => reply.saveTo(File('report.pdf')));
+// Ok(number of bytes), or the failure. A failed download deletes the file.
+```
+
+A `StreamedResponse` has these operations:
+
+| Operation | Function |
+| --- | --- |
+| `head` | The status and the headers as a `Response` with no body. |
+| `assertStatus`, `assertSuccess` | Check the status. A wrong status discards the body. |
+| `read()` | Reads the full body and gives a `Response`. |
+| `pipe(sink)` | Writes the body to a `StreamConsumer`, and counts the bytes. |
+| `saveTo(file)` (`io.dart`) | Writes the body to a file. |
+| `discard()` | Stops the transfer and releases the connection. |
+| `body` | The raw stream. A failed transfer gives an `HttpFailure` error event. |
+
+Read the body fully, or call `discard`, to release the connection. A body
+that you do not read keeps its connection open. With a pool of connections,
+other requests can then wait for a free connection.
+
+The cancel token and the limits of `Timeouts` also stop the body transfer.
+`Timeouts.request` applies to the full transfer. For a long download, use
+`Timeouts.socket` in its place. It stops a transfer that stalls, but not a
+transfer that is slow and continues:
+
+```dart
+final reply = await api.stream(
+  'files/backup.zip',
+  timeouts: const Timeouts(connect: Duration(seconds: 5), socket: Duration(seconds: 30)),
+);
+```
+
+`length` is the number of bytes that `body` gives, or `null` if it is not
+known. It is `0` for a `HEAD` reply and for status 204 and 304. It is `null`
+for a body that the client decodes, for example from gzip.
+
+`HttpWire`, `DioWire`, and these wires pass the stream through:
+`UserAgentWire`, `BasicAuthWire`, `TokenAuthWire`, `CookieOptimizingWire`,
+`RetryWire`, `AutoRedirectingWire`, `OneMinuteWire`, `VerboseWire`,
+`HttpsOnlyWire`, `PinnedWire`, and `TrustedWire`. A different wire, for example a caching wire or a wire of
+your own, reads the full body first. The result is the same, but the body
+is in memory. To pass the stream through a wire of your own, implement
+`StreamWire` and call `origin.streamOrSend(request)`.
+
+### Compress with gzip
+
+The transports decode a gzip response without a change to your code. The
+clients of `dart:io` and of a browser send `Accept-Encoding: gzip`, and
+decompress the body. The `Content-Encoding` header stays in the response.
+
+To send a gzip body, put the body in a `GzipBody`. The transport sends the
+header `Content-Encoding: gzip`.
+
+```dart
+final result = await api.post('reports', body: GzipBody(JsonBody(report)));
+```
+
+To compress each large body, add `GzipRequestWire`. It compresses a body
+that has `minBytes` bytes or more. It does not change a request that has a
+`Content-Encoding` header.
+
+```dart
+final api = Api(base: home, wire: const HttpWire())
+    .through(GzipRequestWire.decorator(minBytes: 4096));
+```
+
+Only a platform with `dart:io` can compress a body. On the web, a
+`GzipBody` gives an `InvalidRequestFailure`, and `GzipRequestWire` sends
+the body with no compression.
+
+`MkWire` and `MkServerContainer` decompress a gzip request body for the
+matchers, for example `hasJson`. `MkQuery.body` keeps the compressed bytes.
+`MkWire` also decompresses a gzip answer, as a real client does.
 
 ## Add wires
 
@@ -85,12 +411,14 @@ yourself, for example `(origin) => RetryWire(origin, attempts: 5)`.
 | `OneMinuteWire` | Stops a request after a time limit. |
 | `GzipRequestWire` | Compresses each large request body with gzip. |
 | `AutoRedirectingWire` | Follows redirects. A 303 changes to `GET`. A redirect to a different origin removes credentials. It does not follow a redirect from `https` to `http`. |
+| `HttpsOnlyWire` | Refuses each request that does not use `https`. |
 | `CookieOptimizingWire` | Puts all cookies into one header. |
 | `CachingWire` | Keeps successful `GET` responses in a store. |
 | `ETagCachingWire` | Uses `ETag` and `If-None-Match`. |
 | `ETagCheckingWire` | Sends a `HEAD` request to check the `ETag` of a cached response. |
 | `LastModifiedCachingWire` | Uses `Last-Modified` and `If-Modified-Since`. |
 | `FcWire` (`io.dart`) | Keeps `GET` bodies in files, by URI and headers. |
+| `PinnedWire` (`io.dart`) | Trusts only the TLS certificates that you pin. |
 | `TrustedWire` (`io.dart`) | Accepts each TLS certificate. Use it only for tests. |
 
 `fetch` makes new wires for each call. The `decorator` method of a caching
@@ -292,6 +620,62 @@ request returns that failure and the wire sends nothing.
   `AuthFailure`. The next call fetches again.
 - Isolates do not share memory. Each isolate has its own cache and token.
 
+### Retry with exponential backoff
+
+`RetryWire` waits for a constant `delay` between attempts. For a delay that
+increases, write a wire. This wire multiplies the delay by `factor` after
+each attempt, to a maximum of `maxDelay`.
+
+```dart
+final class BackoffWire implements Wire {
+  const BackoffWire(
+    this.origin, {
+    this.attempts = 5,
+    this.delay = const Duration(milliseconds: 200),
+    this.factor = 2,
+    this.maxDelay = const Duration(seconds: 10),
+  });
+
+  final Wire origin;
+  final int attempts;
+  final Duration delay;
+  final num factor;
+  final Duration maxDelay;
+
+  @override
+  Future<Result<Response>> send(Request request) async {
+    var wait = delay;
+    for (var attempt = 1; ; attempt++) {
+      final result = await origin.send(request);
+      final again = switch (result) {
+        Ok(:final value) => value.status >= 500,
+        Err(:final failure) => failure.retryable,
+      };
+      if (!again || attempt >= attempts || !request.body.repeatable) {
+        return result;
+      }
+      await Future<void>.delayed(wait);
+      wait *= factor;
+      if (wait > maxDelay) wait = maxDelay;
+    }
+  }
+}
+
+// The delays are 100 ms, 200 ms, 400 ms, and 800 ms.
+final result = await Request(uri: Uri.parse('https://example.com'), wire: const HttpWire())
+    .through(
+      (origin) => BackoffWire(
+        origin,
+        delay: const Duration(milliseconds: 100),
+      ),
+    )
+    .fetch();
+```
+
+This short wire does not stop its delay when the request is cancelled. The
+wire in `example/exponential_backoff_example.dart` does, and it also logs
+the time of each attempt.
+
 ### Stop a person in the middle
 
 A person in the middle of the connection can read and change a request
@@ -339,12 +723,13 @@ part of the request. `PinnedWire` refuses a request without `https` with an
 
 `HttpsOnlyWire` and `PinnedWire` cannot see a redirect that the client of
 the transport follows by itself. Such a redirect can go from `https` to
-`http`. Thus inside these wires, `HttpWire` with `followRedirects: true`
-gives an `InvalidRequestFailure` and sends nothing.
+`http`. Thus inside these wires, `HttpWire` and `DioWire` with
+`followRedirects: true` give an `InvalidRequestFailure` and send nothing.
 Use `AutoRedirectingWire` to follow redirects.
 
 `PinnedWire` has an effect only on a client that the transport creates
-while it sends the request, for example `HttpWire()` with no client. Inside `PinnedWire`, `HttpWire()` always uses a `dart:io` client,
+while it sends the request, for example `HttpWire()` or `DioWire()` with no
+client. Inside `PinnedWire`, `HttpWire()` always uses a `dart:io` client,
 also if `http.runWithClient` selects a different client, for example a
 `CupertinoClient`. `PinnedWire` does not protect a client that you supply.
 Give such a client the `HttpClient` of `PinnedWire.httpClient`:
@@ -355,6 +740,11 @@ final pinned = PinnedWire.httpClient(certificates: [File('ca.pem').readAsBytesSy
 final shared = SharedClient(create: () => abortableIoClient(pinned));
 final api = Api(base: Uri.parse('https://example.com/v1'), wire: HttpWire(client: shared.client));
 ```
+
+For Dio, give it to `IOHttpClientAdapter(createHttpClient: () => pinned)`.
+A shared `Dio` client keeps the `HttpClient` of its first request. Thus a
+`PinnedWire` around a shared `Dio` client pins only its first request, and
+all later requests keep those pins.
 
 `PinnedWire` and `PinnedWire.httpClient` create each `HttpClient` themselves.
 Thus an `HttpOverrides.global` of the app, or a `TrustedWire` that wraps
@@ -401,11 +791,52 @@ The interceptor read these tokens: [Bearer SECRET]
 The plain server read these tokens: []
 ```
 
+### Accept a self-signed certificate
+
+`TrustedWire` accepts each TLS certificate. Use it only for tests, because
+it removes the protection of HTTPS.
+
+```dart
+import 'package:treble/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final home = Uri.parse('https://127.0.0.1:8443/');
+
+// Err(ConnectionFailure), because the certificate is not valid.
+final refused = await Request(uri: home, wire: const HttpWire()).fetch();
+
+// Ok, because TrustedWire accepts the certificate.
+final trusted = await Request(uri: home, wire: const HttpWire()).through(TrustedWire.new).fetch();
+```
+
+`TrustedWire` has an effect only on a client that the origin creates while
+it sends the request, for example `HttpWire()` with no client. It has no effect
+on a client that you supply. Give such a client its own certificate
+callback.
+
+```dart
+import 'dart:io';
+
+import 'package:treble_http/io.dart';
+import 'package:treble_http/treble_http.dart';
+
+final inner = HttpClient()..badCertificateCallback = (_, _, _) => true;
+final shared = SharedClient(create: () => abortableIoClient(inner));
+final result = await Request(
+  uri: home,
+  wire: HttpWire(client: shared.client),
+).fetch();
+await shared.close();
+```
+
+The full example, with a local HTTPS server, is in
+`packages/treble_http/example/trusted_wire_example.dart`.
+
 ## Set time limits
 
 `Timeouts` has three limits. Each is `null` by default, which means no
-limit. A limit must be more than zero: `Request.validate` refuses a limit of
-zero or less with an `InvalidRequestFailure`. A limit that ends gives a
+limit. A limit must be more than zero: a transport refuses a limit of zero
+or less with an `InvalidRequestFailure`. A limit that ends gives a
 `TimeoutFailure`, which `RetryWire` can send again.
 
 | Limit | Other names | What it limits |
@@ -457,22 +888,28 @@ by itself, for example with `AbortableClient.retry` or
 of them, also if the server replies at once each time. Use `RetryWire` and
 `AutoRedirectingWire` in their place.
 
-`HttpWire` applies the limits in these ways:
+The transports apply the limits in these ways:
 
-| Limit | `HttpWire` |
-| --- | --- |
-| `connect` | Only for the client that the wire creates (`client` is `null`), on a platform with `dart:io`. For your own client, set the limit on the client. |
-| `socket` | Starts when the client starts to send the request. |
-| `request` | Aborts the request. |
+| Limit | `HttpWire` | `DioWire` |
+| --- | --- | --- |
+| `connect` | Only for the client that the wire creates (`client` is `null`), on a platform with `dart:io`. For your own client, set the limit on the client. | The Dio `connectTimeout` of each request. It also includes the wait for a free connection. |
+| `socket` | Starts when the client starts to send the request. | Starts when the wire calls Dio, thus it also includes the interceptors of the client, the wait for a free connection, and the connect time. |
+| `request` | Aborts the request. | Cancels the Dio request. |
 
 A client can also have limits of its own, and these also apply. The time
 that a pool keeps an idle connection open is a limit of the client:
 
 ```dart
+// treble_http
 final client = pooledClient(
   connectTimeout: const Duration(seconds: 5),
   idleTimeout: const Duration(seconds: 15),
 );
+// treble_dio
+final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 5)))
+  ..httpClientAdapter = IOHttpClientAdapter(
+    createHttpClient: () => HttpClient()..idleTimeout = const Duration(seconds: 15),
+  );
 ```
 
 In a browser, the browser controls the connect time and the connections.
@@ -481,119 +918,76 @@ In a browser, the browser controls the connect time and the connections.
 
 ```dart
 final token = CancelToken();
-final pending = Request(uri: uri, cancelToken: token, wire: wire).fetch();
+final pending = Request(
+  uri: Uri.parse('https://example.com'),
+  cancelToken: token,
+  timeouts: const Timeouts(request: Duration(seconds: 30)),
+  wire: const HttpWire(),
+).fetch();
 token.cancel();
 final result = await pending; // Err(CancelledFailure)
 ```
 
-## Save a large response to a file
+One token can cancel many requests over a long time. Each request removes
+its listener from the token when it is complete. To listen to a token in
+your own code, use `onCancel`. It returns a function that removes the
+listener.
 
-`fetch`, `get`, and the other methods read the full body into memory. For a
-large body, for example a file download, use `stream`. It returns a
-`StreamedResponse` when the headers arrive. Its `body` gives the bytes as
-the server sends them.
+`HttpWire` takes an `AbortableClient`, so a cancel stops the network
+activity. `HttpWire.unchecked` takes any client. If that client ignores an
+abort, `fetch` returns immediately, but the network activity can continue.
+`DioWire` always cancels the Dio request.
+
+## Choose a transport
+
+The transport is the base wire of a `Request`. It sends the request on the
+network. Treble has two transports:
+
+| Transport | Package | Client |
+| --- | --- | --- |
+| `HttpWire` | `treble_http` (in `packages/treble_http`) | `package:http` |
+| `DioWire` | `treble_dio` (in `packages/treble_dio`) | `package:dio` |
+
+An `Api` and a `Request` must each have a `wire` argument. Make one `Api`
+with the transport, and share it for all calls.
 
 ```dart
-import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:treble_dio/treble_dio.dart';
 
+final api = Api(base: Uri.parse('https://example.com'), wire: DioWire(client: Dio()));
+```
+
+All wires, views, and results work the same with each transport. To use a
+different client, implement `Wire` and return a `Result`.
+
+## Share a client
+
+`HttpWire` with no client creates a client for each request. Supply a client to
+use its connections again. You own the client, and you must close it.
+
+```dart
 import 'package:treble_http/io.dart';
 import 'package:treble_http/treble_http.dart';
 
-final saved = await api
-    .stream('files/report.pdf')
-    .flatMap((reply) => reply.assertSuccess())
-    .flatMap((reply) => reply.saveTo(File('report.pdf')));
-// Ok(number of bytes), or the failure. A failed download deletes the file.
-```
-
-A `StreamedResponse` has these operations:
-
-| Operation | Function |
-| --- | --- |
-| `head` | The status and the headers as a `Response` with no body. |
-| `assertStatus`, `assertSuccess` | Check the status. A wrong status discards the body. |
-| `read()` | Reads the full body and gives a `Response`. |
-| `pipe(sink)` | Writes the body to a `StreamConsumer`, and counts the bytes. |
-| `saveTo(file)` (`io.dart`) | Writes the body to a file. |
-| `discard()` | Stops the transfer and releases the connection. |
-| `body` | The raw stream. A failed transfer gives an `HttpFailure` error event. |
-
-Read the body fully, or call `discard`, to release the connection. A body
-that you do not read keeps its connection open. With a pool of connections,
-other requests can then wait for a free connection.
-
-The cancel token and the limits of `Timeouts` also stop the body transfer.
-`Timeouts.request` applies to the full transfer. For a long download, use
-`Timeouts.socket` in its place. It stops a transfer that stalls, but not a
-transfer that is slow and continues:
-
-```dart
-final reply = await api.stream(
-  'files/backup.zip',
-  timeouts: const Timeouts(connect: Duration(seconds: 5), socket: Duration(seconds: 30)),
+final pool = SharedClient(
+  create: () => pooledClient(
+    maxConnectionsPerHost: 6,
+    connectTimeout: const Duration(seconds: 5),
+  ),
 );
-```
-
-## Keep responses in files
-
-`FcWire` (`io.dart`) keeps the bodies of `GET` responses with status 200 in
-an `FcCache`. The key is the URI and the request headers. A request that
-matches the `flush` pattern removes all kept bodies.
-
-```dart
-import 'package:treble_http/io.dart';
-import 'package:treble_http/treble_http.dart';
-
-final cache = FcCache(path: '/path/to/app/cache');
-final api = Api(
-  base: Uri.parse('https://example.com/v1'),
-  wire: FcWire(const HttpWire(), flush: RegExp('^/v1/users/save'), cache: cache),
-);
-```
-
-On Linux and macOS, only the user can read the files. Give a `path` in a
-directory of your app for private data.
-
-## Accept a self-signed certificate
-
-`TrustedWire` accepts each TLS certificate. Use it only for tests, because
-it removes the protection of HTTPS.
-
-```dart
-import 'package:treble/io.dart';
-import 'package:treble_http/treble_http.dart';
-
-final home = Uri.parse('https://127.0.0.1:8443/');
-
-// Err(ConnectionFailure), because the certificate is not valid.
-final refused = await Request(uri: home, wire: const HttpWire()).fetch();
-
-// Ok, because TrustedWire accepts the certificate.
-final trusted = await Request(uri: home, wire: const HttpWire()).through(TrustedWire.new).fetch();
-```
-
-`TrustedWire` has an effect only on a client that the origin creates while
-it sends the request, for example `HttpWire()` with no client. It has no effect
-on a client that you supply. Give such a client its own certificate
-callback.
-
-```dart
-import 'dart:io';
-
-import 'package:treble_http/io.dart';
-import 'package:treble_http/treble_http.dart';
-
-final inner = HttpClient()..badCertificateCallback = (_, _, _) => true;
-final shared = SharedClient(create: () => abortableIoClient(inner));
+final wire = HttpWire(client: pool.client);
 final result = await Request(
-  uri: home,
-  wire: HttpWire(client: shared.client),
+  uri: Uri.parse('https://example.com'),
+  wire: wire,
 ).fetch();
-await shared.close();
+await pool.close();
 ```
 
-The full example, with a local HTTPS server, is in
-`packages/treble_http/example/trusted_wire_example.dart`.
+For a long-lived app, make one object that owns the client, the base
+request, and the wires. See `packages/treble_http/example/shared_pool_example.dart`
+and `packages/treble_dio/example/shared_dio_example.dart`. Each example
+counts the connections that a shared client saves.
 
 ## Test without a network
 
@@ -669,10 +1063,12 @@ with the report.
 expect(mock, allAnswersUsed);
 ```
 
+`MkServerContainer` has the same report and checks.
+
 For each step while the test runs, turn on the verbose log. The mock then
 writes each answer that you add, each request that it receives, each
 answer that it examines, and why a condition does not match. It also
-writes `take` and `takeAll`.
+writes `take`, `takeAll`, and the start and stop of `MkServerContainer`.
 
 ```dart
 final mock = MkWire(verboseLog: print); // Or: mock.verboseLog = debugPrint;
@@ -743,10 +1139,139 @@ void main() {
 }
 ```
 
-## Status
+### Give different answers to different requests
 
-Treble is in development. The API can change before `1.0.0`.
+The container gives the first answer in its list that agrees with the
+request. An answer agrees if the request matches its `condition` and the
+answer was given fewer than `count` times. If no answer agrees, the server
+replies with status 500.
+
+```dart
+final container = MkServerContainer()
+  // Refuse each request that has no credentials.
+  ..next(
+    MkAnswer(
+      status: 401,
+      headers: Headers.of({'WWW-Authenticate': 'Basic realm="users"'}),
+    ),
+    condition: hasHeader('Authorization', isEmpty),
+    count: 10,
+  )
+  // Answer only a POST to /users with a JSON body.
+  ..next(
+    MkAnswer.text(201, '{"id": 7}').copyWith(
+      reason: 'Created',
+      headers: Headers.of({'Location': '/users/7'}),
+    ),
+    condition: allOf(
+      hasMethod(HttpMethod.post),
+      hasPath('/users'),
+      hasHeader('Content-Type', contains(startsWith('application/json'))),
+      hasBody(contains('"name":"Jeff"')),
+    ),
+  )
+  // Give this answer two times.
+  ..next(
+    MkAnswer.text(200, '{"id": 7, "name": "Jeff", "roles": ["admin"]}'),
+    condition: allOf(
+      hasMethod('GET'),
+      hasPath(matches(r'^/users/\d+$')),
+      hasQuery('expand', ['roles']),
+    ),
+    count: 2,
+  )
+  // Give this answer to each other request.
+  ..next(MkAnswer(status: 404), count: 10);
+```
+
+`hasHeader` and `hasQuery` match the list of the values, because a header
+or a parameter can have more than one value.
+
+### Examine the requests
+
+The container records each request that got an answer. `take` removes the
+oldest query. Supply a matcher to select the query by the answer that it
+got. `takeAll` removes all queries that got such an answer.
+
+```dart
+Matcher answerHasStatus(int status) =>
+    isA<MkAnswer>().having((answer) => answer.status, 'status', status);
+
+expect(container.queries, 5);
+
+// The query that got the 201 answer.
+expect(
+  container.take(answer: answerHasStatus(201)).valueOrNull,
+  allOf(
+    hasBody('{"name":"Jeff"}'),
+    hasHeader('Authorization', [startsWith('Basic ')]),
+  ),
+);
+
+// All queries that got the answer with the roles.
+expect(
+  container.takeAll(answer: answerHasBody(contains('"roles"'))).valueOrNull,
+  everyElement(hasQuery('expand', ['roles'])),
+);
+
+// An empty container gives a failure, not an exception.
+expect(MkServerContainer().take().failureOrNull, isA<InvalidRequestFailure>());
+```
+
+The full example, with the requests, is in `example/mock_example.dart`.
+
+### Test a wire
+
+Queue a failure and then a success to test a wire that sends again.
+
+```dart
+test('sends again after a server error', () async {
+  final container = MkServerContainer()
+    ..next(MkAnswer(status: 503), count: 2)
+    ..next(MkAnswer.text(200, 'done'));
+  final home = (await container.start()).valueOrNull!;
+  final result = await Request(uri: home, wire: const HttpWire())
+      .through(RetryWire.decorator(delay: const Duration(milliseconds: 10)))
+      .fetch();
+  expect(result.valueOrNull?.text.valueOrNull, 'done');
+  expect(container.queries, 3);
+  await container.stop();
+});
+```
+
+Use `FakeWire` when you do not need a server.
+
+## Examples
+
+Run an example from the package directory, for example
+`dart run example/mock_example.dart`. The `TrustedWire` example is in
+`packages/treble_http/example/trusted_wire_example.dart`. The example that
+stops a person in the middle is in
+`packages/treble_http/example/mitm_protection_example.dart`.
+
+| File | Contents |
+| --- | --- |
+| `example/treble_example.dart` | A request with a retry to the mock server. |
+| `example/json_user_example.dart` | A JSON body from a `CreateUser`, and a reply decoded as a `User`. |
+| `example/status_pathways_example.dart` | A pathway for each status with `switch`, `dispatch`, and `recover`. |
+| `example/base64_body_example.dart` | A body of your own that sends base64 text. |
+| `example/exponential_backoff_example.dart` | A wire of your own that increases the delay between attempts. |
+| `example/mock_example.dart` | Conditions, counts, and the selection of queries in the mock server. |
+
+## For jcabi-http users
+
+jcabi-http influenced the API of Treble, but some parts are different:
+
+- There are no `back()` methods. Thus `follow()` and `rel()` do not exist.
+- `Uri` and the `RequestUri` extension replace `RequestURI`.
+- `response.rest`, `response.json`, `response.xml`, and
+  `response.webLinking` replace `as(Class)`.
+- `JacksonResponse` and `JsoupResponse` do not exist.
 
 ## Licence
 
 Treble is licensed under the MIT licence. See [LICENSE](LICENSE).
+
+[jcabi-http](https://github.com/jcabi/jcabi-http) influenced the API and
+the mock server of Treble. Treble is not affiliated with jcabi-http or its
+authors, and they do not endorse it.

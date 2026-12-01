@@ -1,4 +1,8 @@
 /// An HTTP client that returns results and does not throw.
+///
+/// Create a `Request` with a transport wire, and call `fetch` to get a
+/// `Result` with a `Response`. The transports are in separate packages:
+/// `treble_http` and `treble_dio`.
 library;
 
 export 'src/core/api.dart';

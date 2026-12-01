@@ -2,6 +2,8 @@
 
 - Internal: Add examples of a JSON user, a base64 body, a wire with
   exponential backoff, and the paths of a status.
+- Internal: Complete the README for `1.0.0`, and add the request and mock
+  examples.
 
 ## 0.7.0
 
