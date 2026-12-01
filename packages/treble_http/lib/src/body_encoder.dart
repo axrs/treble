@@ -6,10 +6,10 @@ import 'idle_limit.dart';
 /// Changes [request] into a `package:http` request that an abort can stop.
 ///
 /// The [abortTrigger] aborts the request when it completes. If [onProgress]
-/// is not `null`, the body is a stream that calls [onProgress] when the
-/// client starts to read it, at each part that the client takes, and at the
-/// end. Returns an [InvalidRequestFailure] if this function cannot encode the
-/// request data.
+/// is not `null`, the body is a stream that calls [onProgress]. The stream
+/// calls it when the client starts to read, at each part that the client
+/// takes, and at the end. Returns an [InvalidRequestFailure] if this
+/// function cannot encode the request data.
 Result<http.BaseRequest> encodeRequest(
   Request request, {
   Future<void>? abortTrigger,

@@ -13,12 +13,12 @@ import '../mock/mk_queue.dart';
 
 /// An [MkContainer] that runs a real HTTP server on the local computer.
 ///
-/// If no answer agrees with a request, the server replies with status 500.
-/// For an answer that a server cannot send, for example an answer with a
-/// header value that is not ASCII, the server replies with status 500 and
-/// a body that tells the problem, as `MkWire` does.
-/// The server joins the values of one header name on one line, divided by
-/// `, `, as `MkWire` does.
+/// If no answer agrees with a request, the server replies with status 500. A
+/// server cannot send some answers, for example an answer with a header
+/// value that is not ASCII. For such an answer, the server replies with
+/// status 500 and a body that tells the problem, as `MkWire` does. The
+/// server joins the values of one header name on one line, divided by `, `,
+/// as `MkWire` does.
 ///
 /// A reply with status 1xx, 204, or 304 has no body, as in `MkWire`. The
 /// server cannot send the `Content-Length` and `Transfer-Encoding` headers

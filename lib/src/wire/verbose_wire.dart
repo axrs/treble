@@ -18,8 +18,9 @@ import '../core/wire.dart';
 /// [maxBody] characters of each body.
 ///
 /// The wire also writes `<hidden>` in place of the value of each field in
-/// [hiddenFields]. A field is a query parameter, a field in the fragment of
-/// the URI, a field of a [FormBody], or a key of a JSON object. The wire finds the fields in these bodies:
+/// [hiddenFields]. A field is a query parameter or a field in the fragment
+/// of the URI. A field of a [FormBody] and a key of a JSON object are also
+/// fields. The wire finds the fields in these bodies:
 ///
 /// - a [JsonBody]
 /// - a [FormBody]

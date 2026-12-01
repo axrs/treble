@@ -19,17 +19,17 @@ import 'fc_cache.dart';
 /// name is a hash of the key, so it does not show a credential. A kept
 /// response has status 200 and the headers of the response, but not
 /// `Set-Cookie`. The wire does not write a cookie to a file. It does not
-/// keep a response with `Cache-Control: no-store`. If the [flush] pattern
-/// matches the path of a request, for example `/v1/users`, or its path and
-/// query, for example `/v1/users?page=2`, the wire removes all
-/// kept bodies before it sends that request, and again when that request is
-/// complete. The server can apply the change at any time while the request
-/// is in progress. Thus a body that a different request got in that time
-/// does not stay in the cache. A request during a flush asks the origin. If the flush
-/// cannot remove a file, for example because a different process reads it,
-/// the wire does not read the cache. It tries the flush again with the next
-/// request. The wires of one directory share this state, also if each wire
-/// has its own [FcCache].
+/// keep a response with `Cache-Control: no-store`. The [flush] pattern can
+/// match the path of a request, for example `/v1/users`, or its path and
+/// query, for example `/v1/users?page=2`. For such a request, the wire
+/// removes all kept bodies before it sends the request. It removes them
+/// again when the request is complete. The server can apply the change at
+/// any time while the request is in progress. Thus a body that a different
+/// request got in that time does not stay in the cache. A request during a
+/// flush asks the origin. If the flush cannot remove a file, for example
+/// because a different process reads it, the wire does not read the cache.
+/// It tries the flush again with the next request. The wires of one
+/// directory share this state, also if each wire has its own [FcCache].
 ///
 /// The key contains only the headers that the request has when it gets to
 /// this wire. A wire that this wire wraps, for example a `TokenAuthWire`
@@ -106,9 +106,9 @@ final class FcWire implements Wire {
 
   /// Removes all files of the [cache].
   ///
-  /// The flush count of [shared] changes before and after the removal.
-  /// Thus a request that overlaps the flush does not use or keep a body
-  /// from before it. If a file cannot be removed, for example because a
+  /// The flush count of [shared] changes before and after the removal. Thus
+  /// a request that overlaps the flush does not use or keep a body from
+  /// before it. If the flush cannot remove a file, for example because a
   /// different process reads it, the [state] stays dirty. Then no request
   /// reads the [cache] until a later flush removes each file.
   Future<void> _flush(Object shared, _FlushState state) async {

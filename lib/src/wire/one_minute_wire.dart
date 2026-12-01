@@ -11,14 +11,14 @@ import '../core/wire.dart';
 /// A [Wire] that stops a request that takes more than one minute.
 ///
 /// The [limit] applies to all the work of [origin], which includes retries.
-/// `Timeouts` applies to each call of the transport only. Thus add this wire
-/// as the last wire for one limit on all attempts of a `RetryWire`, all
-/// redirects of an `AutoRedirectingWire`, and the token fetch of a
-/// `TokenAuthWire`. At the limit, the wire cancels the request and returns a
-/// [TimeoutFailure] immediately. It does not wait for [origin] to obey the
-/// cancel. Thus the limit also applies to a wire that ignores the cancel
-/// token, for example a custom wire or a token function. A cancel of the
-/// caller also returns a [CancelledFailure] immediately.
+/// `Timeouts` applies to each call of the transport only. For one limit on
+/// all the work, add this wire as the last wire. Then the limit includes all
+/// attempts of a `RetryWire`, all redirects of an `AutoRedirectingWire`, and
+/// the token fetch of a `TokenAuthWire`. At the limit, the wire cancels the
+/// request and returns a [TimeoutFailure] immediately. It does not wait for
+/// [origin] to obey the cancel. Thus the limit also applies to a wire that
+/// ignores the cancel token, for example a custom wire or a token function.
+/// A cancel of the caller also returns a [CancelledFailure] immediately.
 final class OneMinuteWire implements StreamWire {
   /// Creates a wire that sends through [origin] with a time [limit].
   const OneMinuteWire(this.origin, {this.limit = const Duration(minutes: 1)});

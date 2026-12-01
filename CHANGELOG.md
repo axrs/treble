@@ -4,6 +4,8 @@
   exponential backoff, and the paths of a status.
 - Internal: Complete the README for `1.0.0`, and add the request and mock
   examples.
+- Internal: Write the documentation comments in ASD-STE100 Simplified
+  Technical English.
 
 ## 0.7.0
 

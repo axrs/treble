@@ -31,14 +31,14 @@ import 'response_store.dart';
 /// [CachingWire] cannot answer the check request.
 ///
 /// The wire cannot check a cached response with no `ETag` header. Thus it
-/// removes that response and sends the request. If the check request fails, for
-/// example with no network, or the server replies with a status of 500 or
-/// more, the wire returns that result and keeps the cached response. The
-/// same is true for the request after a check. If the server replies to a
-/// `HEAD` check with status 405 or 501, the wire does not send the check to
-/// that origin for [recheckAfter]. In that time, it sends only the request.
-/// A flush during the check removes the cached response, also if the check
-/// shows that it did not change.
+/// removes that response and sends the request. The check request can fail,
+/// for example with no network, or the server can reply with a status of 500
+/// or more. Then the wire returns that result and keeps the cached response.
+/// The same is true for the request after a check. If the server replies to
+/// a `HEAD` check with status 405 or 501, the wire does not send the check
+/// to that origin for [recheckAfter]. In that time, it sends only the
+/// request. A flush during the check removes the cached response, also if
+/// the check shows that it did not change.
 ///
 /// The comparison of two `ETag` values is weak. Thus `W/"1"` and `"1"` are
 /// equal.

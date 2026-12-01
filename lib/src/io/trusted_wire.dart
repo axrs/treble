@@ -26,10 +26,10 @@ import 'pinned_wire.dart';
 /// request.
 ///
 /// The wires inside this wire also run in its zone. Thus a wire inside it
-/// that sends its own request also accepts each certificate. An example is
-/// a token function that sends a login request. A `TokenCache` runs its fetch in its own
-/// zone, and is safe. Give this wire to the transport only, as the base
-/// wire, for example `wire: TrustedWire(const HttpWire())`.
+/// that sends its own request also accepts each certificate. An example is a
+/// token function that sends a login request. A `TokenCache` runs its fetch
+/// in its own zone, and is safe. Give this wire to the transport only, as
+/// the base wire, for example `wire: TrustedWire(const HttpWire())`.
 ///
 /// Inside a `PinnedWire`, this wire gives an [InvalidRequestFailure] and
 /// sends nothing. It would accept each certificate, also one that the pins

@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Internal: Write the documentation comments in ASD-STE100 Simplified
+  Technical English.
+
 ## 0.3.2
 
 - Fix: `HttpWire` sends the type of a `MultipartBody`, with its boundary,

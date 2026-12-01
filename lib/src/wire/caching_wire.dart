@@ -8,18 +8,18 @@ import 'response_store.dart';
 
 /// A [Wire] that keeps the responses of `GET` requests and uses them again.
 ///
-/// Two requests use the same response if they have the same URI and the
-/// same headers. The wire does not keep a failure, or a response with
-/// `Cache-Control: no-store`. The kept response has no `Set-Cookie`
-/// header. Thus a cookie of one caller does not go to the later callers.
-/// The caller of the request gets the full response. If the [flush]
-/// pattern matches the path of a request, for example `/v1/users`, or its
-/// path and query, for example `/v1/users?page=2`, the wire removes all kept
-/// responses before it sends that request, and again when that request is
-/// complete. The server can apply the change at any time while the request
-/// is in progress. Thus a response that a different request got in that
-/// time does not stay in the store. A request that overlaps a flush does
-/// not keep its response.
+/// Two requests use the same response if they have the same URI and the same
+/// headers. The wire does not keep a failure, or a response with
+/// `Cache-Control: no-store`. The kept response has no `Set-Cookie` header.
+/// Thus a cookie of one caller does not go to the later callers. The caller
+/// of the request gets the full response. The [flush] pattern can match the
+/// path of a request, for example `/v1/users`, or its path and query, for
+/// example `/v1/users?page=2`. For such a request, the wire removes all kept
+/// responses before it sends the request. It removes them again when the
+/// request is complete. The server can apply the change at any time while
+/// the request is in progress. Thus a response that a different request got
+/// in that time does not stay in the store. A request that overlaps a flush
+/// does not keep its response.
 ///
 /// A request makes a new wire for each `fetch`. Supply a [store] to keep the
 /// responses between calls.

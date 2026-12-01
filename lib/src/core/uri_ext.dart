@@ -26,10 +26,10 @@ extension RequestUri on Uri {
   /// segment can be percent-encoded, for example `a%2Fb`. This method does
   /// not encode it two times, and does not decode it. Thus `%3B` stays
   /// `%3B`, and does not become a `;` that a server reads as a different
-  /// character. The method encodes each other character that a path cannot
-  /// contain, for example a space, a `%` with no two hexadecimal digits
-  /// after it, or a `\`. If [segment] ends with `/`, the path also ends
-  /// with `/`.
+  /// character. The method also encodes each character that a path cannot
+  /// contain. Examples are a space, a `\`, and a `%` with no two hexadecimal
+  /// digits after it. If [segment] ends with `/`, the path also ends with
+  /// `/`.
   ///
   /// The result always starts with the path of this URI, with its text
   /// unchanged, for example `%2B` stays `%2B`. A `.` segment has

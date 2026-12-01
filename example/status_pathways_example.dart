@@ -102,8 +102,8 @@ Result<CreateOutcome> outcomeByDispatch(Response r) => r.rest.dispatch<CreateOut
 
 /// The failure pathway: only a 201 is a success.
 ///
-/// A 409 changes into the user that exists, with `recover`. A 422 changes into a
-/// [ValidationFailure]. Other statuses stay a [StatusFailure].
+/// A 409 changes into the user that exists, with `recover`. A 422 changes
+/// into a [ValidationFailure]. Other statuses stay a [StatusFailure].
 Future<Result<User>> createOrFind(Request request) => request
     .fetch()
     .andThen((r) => r.rest.assertStatus(201))

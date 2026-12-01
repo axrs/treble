@@ -29,9 +29,9 @@ import 'result.dart';
 /// `Timeouts.request` applies to the full transfer, also to the body. For a
 /// long download, use `Timeouts.socket` in its place. It stops a transfer
 /// that stalls, but not a transfer that is slow and continues. It does not
-/// run while your code pauses the [body]. If the transfer fails, the [body] stream gives
-/// an [HttpFailure] as an error event, and then closes. The methods [read],
-/// [pipe], and [discard] return a [Result] and do not throw.
+/// run while your code pauses the [body]. If the transfer fails, the [body]
+/// stream gives an [HttpFailure] as an error event, and then closes. The
+/// methods [read], [pipe], and [discard] return a [Result] and do not throw.
 final class StreamedResponse {
   /// Creates a reply from its parts.
   const StreamedResponse({

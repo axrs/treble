@@ -38,10 +38,10 @@ import 'mk_queue.dart';
 /// header name are joined with `, `, except the values of `Set-Cookie` and
 /// `Location`.
 ///
-/// A server cannot send some answers, for example an answer with a header
-/// value that is not ASCII or with a status that does not have three
-/// digits. For such an answer, the wire gives a response with status 500
-/// and a body that tells the problem, as `MkServerContainer` does.
+/// A server cannot send some answers. Examples are an answer with a header
+/// value that is not ASCII, and an answer with a status that does not have
+/// three digits. For such an answer, the wire gives a response with status
+/// 500 and a body that tells the problem, as `MkServerContainer` does.
 ///
 /// For an answer with the header `Content-Encoding: gzip`, the wire
 /// decompresses the body, as a client of the platform does. Thus give the

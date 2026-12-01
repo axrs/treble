@@ -13,8 +13,8 @@ final class BackoffWire implements Wire {
   /// Creates a wire that sends through [origin] a maximum of [attempts]
   /// times.
   ///
-  /// The first delay is [delay]. Each subsequent delay is the delay before
-  /// it, multiplied by [factor]. No delay is longer than [maxDelay].
+  /// The first delay is [delay]. Each next delay is the delay before it,
+  /// multiplied by [factor]. No delay is longer than [maxDelay].
   const BackoffWire(
     this.origin, {
     this.attempts = 5,

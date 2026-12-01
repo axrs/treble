@@ -17,9 +17,9 @@ import '../core/wire.dart';
 /// and `MkWire` give each `Location` value apart. The `IOClient` of
 /// `package:http`, which `HttpWire` uses on `dart:io`, joins the lines of
 /// one header into one value. Thus with `HttpWire` the wire can see one
-/// `Location` value that contains the two addresses. For a redirect, the wire sends the request
-/// again to that location. The wire keeps the method, the headers, and the
-/// body, with these exceptions:
+/// `Location` value that contains the two addresses. For a redirect, the
+/// wire sends the request again to that location. The wire keeps the method,
+/// the headers, and the body, with these exceptions:
 ///
 /// - A 303 reply changes the method to `GET` and removes the body, with
 ///   its `Content-Type`, `Content-Length`, and `Content-Encoding` headers.

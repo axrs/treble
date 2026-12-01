@@ -16,8 +16,8 @@ import 'pooled_client.dart';
 ///
 /// Inside a [PinnedWire], the function always creates a new `dart:io`
 /// client. Only such a client gets the pins. A client of the zone can be a
-/// client that does not use `dart:io`, for example a `CupertinoClient`, or a
-/// client that exists before the request.
+/// client that does not use `dart:io`, for example a `CupertinoClient`. It
+/// can also be a client that exists before the request.
 AbortableClient ownClient(Duration? connect) {
   if (PinnedWire.isActive) return abortableIoClient(HttpClient()..connectionTimeout = connect);
   if (connect == null) return AbortableClient();

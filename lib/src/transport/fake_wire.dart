@@ -9,7 +9,8 @@ import '../core/wire.dart';
 /// A [Wire] that returns a fixed [response], or the result of a [handler],
 /// and does not use the network.
 ///
-/// Use `MkWire` to give different answers in sequence and to record the requests.
+/// Use `MkWire` to give different answers in sequence and to record the
+/// requests.
 ///
 /// ```dart
 /// final wire = FakeWire.handler(

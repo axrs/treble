@@ -318,8 +318,8 @@ final class MultipartBody extends RequestBody {
 
 /// A body that is a stream of bytes.
 ///
-/// A stream can be read only one time. Thus a wire cannot send this body
-/// again.
+/// A reader can read a stream only one time. Thus a wire cannot send this
+/// body again.
 final class StreamBody extends RequestBody {
   /// Creates a body from [stream] with an optional [length] in bytes.
   const StreamBody(this.stream, {this.length});

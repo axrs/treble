@@ -15,9 +15,9 @@ import '../wire/https_only_wire.dart';
 /// The transport accepts a server only if its certificate chain contains one
 /// of the pinned certificates. Thus the wire stops a person in the middle of
 /// the connection, also one with a certificate that the device trusts. An
-/// example is a certificate from a different certificate authority, or from
-/// a root certificate that a user or a company added to the device. Pin one
-/// of these:
+/// example is a certificate from a different certificate authority. Another
+/// example is a certificate from a root certificate that a user or a company
+/// added to the device. Pin one of these:
 ///
 /// - The certificate of the server. You must change the pin when the
 ///   server gets a new certificate.
@@ -27,8 +27,7 @@ import '../wire/https_only_wire.dart';
 ///   the same authority.
 ///
 /// Pin more than one certificate, for example the next certificate of the
-/// server, so that a change of the server certificate does not stop your
-/// app.
+/// server. Then a change of the server certificate does not stop your app.
 ///
 /// ```dart
 /// final api = Api(base: home, wire: const HttpWire())
@@ -48,18 +47,18 @@ import '../wire/https_only_wire.dart';
 ///
 /// For a request that does not use `https`, the wire gives an
 /// [InsecureRequestFailure] and sends nothing, because a pin has no effect
-/// without TLS. The wire also sets [HttpsOnlyWire.isActive]. Thus a
-/// transport that follows redirects by itself, which the wire cannot check,
-/// refuses to send.
+/// without TLS. The wire also sets [HttpsOnlyWire.isActive]. The wire cannot
+/// check a redirect that a transport follows by itself. Thus such a
+/// transport refuses to send.
 ///
 /// ## The clients that the wire protects
 ///
 /// The wire has an effect only on a `dart:io` `HttpClient` that a client
 /// creates while the wire sends the request. For example, `HttpWire()` and
 /// `DioWire()` with no client create a new client for each request. Inside
-/// this wire, `HttpWire()` always uses a `dart:io` client, also if
-/// `http.runWithClient` selects a different client for the zone, for
-/// example a `CupertinoClient` (see [isActive]).
+/// this wire, `HttpWire()` always uses a `dart:io` client (see [isActive]).
+/// This is also true if `http.runWithClient` selects a different client for
+/// the zone, for example a `CupertinoClient`.
 ///
 /// The wire creates each such `HttpClient` itself, with a `SecurityContext`
 /// that has only the pins. Thus a different `HttpOverrides`, for example an
@@ -71,8 +70,8 @@ import '../wire/https_only_wire.dart';
 ///
 /// The wire does not protect a client that exists before the request, for
 /// example an `HttpWire` with a client that you supply. A shared `Dio`
-/// client creates its `HttpClient` in its first request and keeps it for
-/// all later requests: the pins of that request stay, and a later wire has
+/// client creates its `HttpClient` in its first request and keeps it for all
+/// later requests. Thus the pins of that request stay, and a later wire has
 /// no effect. Give such a client the client of [httpClient]:
 ///
 /// ```dart
@@ -91,9 +90,9 @@ import '../wire/https_only_wire.dart';
 /// [InvalidRequestFailure] and sends nothing.
 ///
 /// The pins do not apply to code that runs in a different zone. A
-/// `TokenCache` runs its fetch in the zone where you created the cache, and
-/// a token function of a `TokenAuthWire` that wraps this wire runs outside
-/// it. The login request of such a function has no pins, and it often has
+/// `TokenCache` runs its fetch in the zone where you created the cache. A
+/// token function of a `TokenAuthWire` that wraps this wire runs outside the
+/// zone. The login request of such a function has no pins, and it often has
 /// a password. Give the login request its own `PinnedWire`.
 ///
 /// The wire needs `dart:io`. A browser does not let an app pin a

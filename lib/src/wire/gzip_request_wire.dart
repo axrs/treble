@@ -114,7 +114,7 @@ final class _GzipUnlessEncoded extends RequestBody {
   String toString() => '<gzip> $body';
 }
 
-/// A body that gives data that is encoded already.
+/// A body that gives data that a body encoded before.
 final class _Encoded extends RequestBody {
   const _Encoded(this.data);
 

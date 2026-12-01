@@ -41,15 +41,16 @@ import 'idle_limit.dart';
 ///
 /// - [Timeouts.connect] sets the Dio `connectTimeout` of each request. The
 ///   time includes the wait for a free connection of the pool.
-/// - [Timeouts.socket] starts when the wire calls Dio. Dio does not show when
-///   the connection is open. Thus the time also includes the time of the
-///   interceptors of the client, the wait for a free connection of the
-///   pool, and the connect time. For an interceptor that can take long, for
-///   example one that refreshes a token, use a longer limit, or a
-///   `TokenAuthWire` in place of the interceptor. The wire watches each
-///   part of the request body that Dio sends, the response headers, and
-///   each part of the response body. The wire does not use the Dio
-///   `receiveTimeout`, because it also runs while your code pauses the body.
+/// - [Timeouts.socket] starts when the wire calls Dio. Dio does not show
+///   when the connection is open. Thus the time also includes the
+///   interceptors of the client, the wait for a free connection of the pool,
+///   and the connect time. An interceptor can take a long time, for example
+///   one that refreshes a token. For such an interceptor, use a longer
+///   limit, or use a `TokenAuthWire` in place of the interceptor. The wire
+///   watches each part of the request body that Dio sends, the response
+///   headers, and each part of the response body. The wire does not use the
+///   Dio `receiveTimeout`, because it also runs while your code pauses the
+///   body.
 /// - [Timeouts.request] applies to the full request, also to the body.
 ///
 /// A limit that is `null` keeps the limit of the `BaseOptions` of the client.
