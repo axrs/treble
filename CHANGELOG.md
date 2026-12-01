@@ -6,6 +6,7 @@
   examples.
 - Internal: Write the documentation comments in ASD-STE100 Simplified
   Technical English.
+- `HttpFailure` implements `Exception`.
 
 ## 0.7.0
 

@@ -269,7 +269,7 @@ const InvalidRequestFailure _redirectsRefused = InvalidRequestFailure(
 
 enum _Signal { cancel, request, socket }
 
-final class _Aborted {
+final class _Aborted implements Exception {
   const _Aborted();
 }
 

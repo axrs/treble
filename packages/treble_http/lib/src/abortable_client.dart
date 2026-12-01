@@ -22,10 +22,10 @@ import 'package:http/retry.dart';
 /// `HttpWire` that uses this client. To use a client that is not in this
 /// list, use `HttpWire.unchecked`.
 final class AbortableClient extends http.BaseClient {
-  AbortableClient._(this._inner);
-
   /// Creates a client that uses the default client of the platform.
   factory AbortableClient() => AbortableClient._(http.Client());
+
+  AbortableClient._(this._inner);
 
   /// Creates a client that sends a request again through [inner].
   ///

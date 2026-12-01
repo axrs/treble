@@ -18,7 +18,7 @@ import 'status.dart';
 ///   bool get retryable => true;
 /// }
 /// ```
-abstract class HttpFailure {
+abstract class HttpFailure implements Exception {
   /// Creates a failure with [message] and an optional [cause].
   const HttpFailure(this.message, {this.cause});
 

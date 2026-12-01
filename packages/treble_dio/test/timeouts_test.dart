@@ -140,6 +140,7 @@ void main() {
           onDone: done.complete,
         );
         await done.future;
+        await subscription.cancel();
         expect(utf8.decode(bytes), '01234567');
       });
 
