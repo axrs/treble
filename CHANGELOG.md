@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.7.0
+
 - Fix: a request with a `MultipartBody` or a `FormBody` and a
   `Content-Type` header, for example `application/json` of an `Api`, sent
   that header. The server could not read the body. Now `MkWire` sends the

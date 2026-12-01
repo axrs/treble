@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 0.3.2
+
 - Fix: `HttpWire` sends the type of a `MultipartBody`, with its boundary,
   in place of a `Content-Type` header of the request. It also sends the
   type of a `FormBody` if the header has a different media type, for
