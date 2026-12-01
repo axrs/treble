@@ -8,6 +8,12 @@
 - Add `EncodedBody.contentTypeFor`, which gives the `Content-Type` that a
   transport sends, and `EncodedBody.fixesMediaType` for a body type that
   you define.
+- Add `WebLinkingResponse.all` and `WebLinkingResponse.rel`, which give
+  each link, also more than one link with one relation type. Before, a
+  later link replaced an earlier link with the same type, for example one
+  `alternate` link for each language.
+- Change: `WebLinkingResponse.links` keeps the first link for each
+  relation type. Before, it kept the last.
 
 ## 0.6.1
 

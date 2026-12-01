@@ -34,23 +34,40 @@ final class WebLinkingResponse extends ResponseView {
   /// Creates a view of the `origin` response.
   const WebLinkingResponse(super.origin);
 
-  /// The links of the `Link` headers, by relation type.
+  /// Each link of the `Link` headers, in the order of the headers.
+  ///
+  /// A comma or a semicolon in a URI or in a quoted value does not divide
+  /// the link. The URI of a link can be relative. Resolve it against the
+  /// address of the request.
+  List<WebLink> get all => List.unmodifiable([for (final header in headers.values('Link')) ..._parseAll(header)]);
+
+  /// Each link with the relation type [type], in the order of the headers.
+  ///
+  /// The comparison ignores case. A server can send more than one link
+  /// with one type, for example one `alternate` link for each language.
+  List<WebLink> rel(String type) {
+    final name = type.toLowerCase();
+    return List.unmodifiable(all.where((link) => _typesOf(link).contains(name)));
+  }
+
+  /// The first link for each relation type of the `Link` headers.
   ///
   /// A link with more than one relation type, for example `rel="next last"`,
-  /// is in the map one time for each type. A comma or a semicolon in a URI
-  /// or in a quoted value does not divide the link. The URI of a link can be
-  /// relative. Resolve it against the address of the request.
+  /// is in the map one time for each type. If more than one link has a
+  /// type, the map has only the first. Use [rel] to get each link of a type.
+  /// See [all] for the rules of the parser.
   Map<String, WebLink> get links {
     final links = <String, WebLink>{};
-    for (final header in headers.values('Link')) {
-      for (final link in _parseAll(header)) {
-        for (final rel in (link.rel ?? '').split(RegExp(r'\s+'))) {
-          if (rel.isNotEmpty) links[rel.toLowerCase()] = link;
-        }
+    for (final link in all) {
+      for (final type in _typesOf(link)) {
+        links.putIfAbsent(type, () => link);
       }
     }
     return links;
   }
+
+  static Iterable<String> _typesOf(WebLink link) =>
+      (link.rel ?? '').split(RegExp(r'\s+')).where((type) => type.isNotEmpty).map((type) => type.toLowerCase());
 
   /// Parses each link in one `Link` header value. A link that is not valid
   /// is not in the result.

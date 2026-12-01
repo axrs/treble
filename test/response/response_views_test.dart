@@ -244,6 +244,24 @@ void main() {
   });
 
   group('WebLinkingResponse', () {
+    test('keeps each link of one relation type', () {
+      final response = DefaultResponse(
+        status: 200,
+        headers: Headers.of({
+          'Link': [
+            '</en>; rel="alternate"; hreflang="en", </next>; rel="next"',
+            '</de>; rel="Alternate Other"; hreflang="de", </later>; rel="next"',
+          ],
+        }),
+      ).webLinking;
+      expect(response.all.map((link) => '${link.uri}'), ['/en', '/next', '/de', '/later']);
+      expect(response.rel('ALTERNATE').map((link) => link.params['hreflang']), ['en', 'de']);
+      expect(response.rel('other').single.uri.path, '/de');
+      expect(response.rel('none'), isEmpty);
+      expect(response.links['alternate']?.uri.path, '/en');
+      expect(response.links['next']?.uri.path, '/next');
+    });
+
     test('reads the links of the Link headers', () async {
       final response = await fetch(
         MkAnswer().copyWith(
