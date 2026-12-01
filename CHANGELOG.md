@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Internal: Add examples of a JSON user, a base64 body, a wire with
+  exponential backoff, and the paths of a status.
+
 ## 0.7.0
 
 - Fix: a request with a `MultipartBody` or a `FormBody` and a
