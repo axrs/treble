@@ -14,6 +14,13 @@
   `alternate` link for each language.
 - Change: `WebLinkingResponse.links` keeps the first link for each
   relation type. Before, it kept the last.
+- Fix: `AutoRedirectingWire` reads a `Location` with `http` or `https` and
+  no host as a browser does. With the scheme of the request, for example
+  `https:login`, it is a relative address. With a different scheme, the
+  host follows, for example `http:example.com`. The wire also removes the
+  white space around the `Location`. Before, such a redirect gave an
+  `InvalidRequestFailure`. A `Location` of `https://` with no host gives
+  the redirect reply.
 
 ## 0.6.1
 

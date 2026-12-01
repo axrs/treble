@@ -533,6 +533,35 @@ void main() {
       );
     });
 
+    for (final (location, from, to) in [
+      ('https:login', 'https://a.test/x/y', 'https://a.test/x/login'),
+      ('https:/login?q=1', 'https://a.test/x/y', 'https://a.test/login?q=1'),
+      ('HTTPS:login', 'https://a.test/x/y', 'https://a.test/x/login'),
+      (' /login ', 'https://a.test/x/y', 'https://a.test/login'),
+      ('https:///b.test/z', 'https://a.test/x/y', 'https://b.test/z'),
+      ('https:b.test/z', 'http://a.test/x/y', 'https://b.test/z'),
+      ('https:\\\\b.test/z', 'http://a.test/x/y', 'https://b.test/z'),
+    ]) {
+      test('reads the Location "$location" as a browser does', () async {
+        final mock = MkWire()
+          ..next(redirect(location), condition: hasPath(Uri.parse(from).path))
+          ..next(MkAnswer.text(200, 'arrived'));
+        final result = await Request(uri: Uri.parse(from), wire: mock).through(AutoRedirectingWire.new).fetch();
+        expect(result.valueOrNull?.text.valueOrNull, 'arrived');
+        mock.take();
+        expect(mock.take().valueOrNull?.uri, Uri.parse(to));
+      });
+    }
+
+    test('does not follow a Location with the scheme of the request and no host after //', () async {
+      final mock = MkWire()..next(redirect('https://'));
+      final result = await Request(uri: Uri.parse('https://a.test/x'), wire: mock)
+          .through(AutoRedirectingWire.new)
+          .fetch();
+      expect(result.valueOrNull?.status, 302);
+      expect(mock.queries, 1);
+    });
+
     test('stops at the maximum number of redirects', () async {
       container.next(redirect('/again'), count: 10);
       final result = await Request(

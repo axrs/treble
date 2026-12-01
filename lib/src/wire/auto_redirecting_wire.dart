@@ -38,6 +38,10 @@ import '../core/wire.dart';
 /// The redirected request does not have the fragment of the `Location`, the
 /// text after `#`, because a client does not send a fragment.
 ///
+/// The wire reads a `Location` with `http` or `https` and no host as a
+/// browser does. Thus `https:login` from an `https` request is relative,
+/// and `http:example.com` goes to `http://example.com`.
+///
 /// The wire does not follow a redirect to an address that is not `http` or
 /// `https`, for example `myapp://callback?code=1`. It returns that reply, so
 /// that the caller can read its `Location` header.
@@ -99,12 +103,9 @@ final class AutoRedirectingWire implements StreamWire {
       final response = head(value);
       if (!redirectStatuses.contains(response.status)) break;
       final locations = response.headers.values('Location');
-      final target = locations.length == 1
-          ? Uri.tryParse(locations.single)
-          : null;
-      if (target == null) break;
+      final joined = locations.length == 1 ? _resolve(current.uri, locations.single.trim()) : null;
+      if (joined == null) break;
       // A fragment is for the client, not the server. Do not send it.
-      final joined = current.uri.resolveUri(target);
       final resolved = joined.hasFragment ? joined.removeFragment() : joined;
       // A redirect to a different scheme, for example the scheme of an app
       // (`myapp://callback?code=1`), is for the caller. Give it the reply.
@@ -123,6 +124,38 @@ final class AutoRedirectingWire implements StreamWire {
       result = await call(current);
     }
     return result;
+  }
+
+  /// Returns the address of [location] from the request to [base], or
+  /// `null` if [location] is not a valid reference.
+  ///
+  /// A `Location` with the scheme `http` or `https` and no host, for example
+  /// `https:login`, is not a full address. The wire reads it as a browser
+  /// does (see the WHATWG URL standard):
+  ///
+  /// - With the scheme of [base], it is relative. Thus `https:login` from
+  ///   `https://example.com/a/b` goes to `https://example.com/a/login`.
+  ///   With `//` after the colon, the host follows.
+  /// - With a different scheme, the host follows the colon and the slashes.
+  ///   Thus `http:example.com/x` goes to `http://example.com/x`.
+  static Uri? _resolve(Uri base, String location) {
+    final colon = location.indexOf(':');
+    final scheme = colon < 0 ? '' : location.substring(0, colon).toLowerCase();
+    if (scheme == 'http' || scheme == 'https') {
+      final rest = location.substring(colon + 1);
+      final target = Uri.tryParse(location);
+      if (target != null && target.host.isEmpty) {
+        final same = scheme == base.scheme.toLowerCase();
+        if (same && !rest.startsWith('//')) {
+          final relative = Uri.tryParse(rest);
+          return relative == null ? null : base.resolveUri(relative);
+        }
+        final authority = rest.replaceFirst(RegExp(r'^[/\\]+'), '');
+        return authority.isEmpty ? null : Uri.tryParse('$scheme://$authority');
+      }
+    }
+    final target = Uri.tryParse(location);
+    return target == null ? null : base.resolveUri(target);
   }
 
   /// Returns the request for the redirect with [status] to [target].
