@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Fix: `BasicAuthWire` sent a user name with an encoded colon, for example
+  `corp%3Ajeff`, with a `:` in it. The server read `corp` as the user name,
+  and the rest as the password. Now the wire gives an
+  `InvalidRequestFailure` for such a user name, and sends nothing.
 - Fix: `AutoRedirectingWire` followed a `Location` that a transport cannot
   send, for example `//` or a port that is not from 1 to 65535. Then the
   caller got an `InvalidRequestFailure`, and not the redirect reply. Now

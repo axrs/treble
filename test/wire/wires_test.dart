@@ -100,7 +100,12 @@ void main() {
     });
 
     test('sends an empty password after a colon for a user with no password', () async {
-      for (final (info, expected) in [('token', 'token:'), ('jeff:', 'jeff:'), ('a:b:c%3Ad', 'a:b:c:d')]) {
+      for (final (info, expected) in [
+        ('token', 'token:'),
+        ('jeff:', 'jeff:'),
+        ('a:b:c%3Ad', 'a:b:c:d'),
+        ('a:%3A', 'a::'),
+      ]) {
         late Request seen;
         await Request(
           uri: Uri.parse('https://$info@x.test/'),
@@ -111,6 +116,26 @@ void main() {
         ).through(BasicAuthWire.new).fetch();
         expect(seen.headers.first('Authorization'), 'Basic ${base64.encode(utf8.encode(expected))}', reason: info);
       }
+    });
+
+    test('refuses a user name with an encoded colon, and sends nothing', () async {
+      for (final info in ['corp%3Ajeff:pw', 'corp%3ajeff', '%3A:pw']) {
+        final mock = MkWire()..next(MkAnswer());
+        final request = Request(uri: Uri.parse('https://$info@x.test/'), wire: mock).through(BasicAuthWire.new);
+        expect((await request.fetch()).failureOrNull, isA<InvalidRequestFailure>(), reason: info);
+        expect((await request.stream()).failureOrNull, isA<InvalidRequestFailure>(), reason: info);
+        expect(mock.queries, 0, reason: info);
+      }
+    });
+
+    test('keeps an Authorization header, also for a user name with an encoded colon', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: Uri.parse('https://corp%3Ajeff:pw@x.test/'),
+        headers: Headers.of({'Authorization': 'Bearer t'}),
+        wire: mock,
+      ).through(BasicAuthWire.new).fetch();
+      expect(mock.take().valueOrNull, hasHeader('authorization', ['Bearer t']));
     });
 
     test('does not change a request without user information', () async {
