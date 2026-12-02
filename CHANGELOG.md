@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Fix: `WebLink` kept the `params` map of the caller. A later change to
+  that map changed the link. Now the link keeps a copy that cannot change.
+- Change: the `WebLink` constructor is not `const`, because it copies
+  `params`. Remove `const` from a call such as `const WebLink(...)`.
 - Fix: `RestResponse.dispatch` threw the error of a handler that throws.
   Now it returns an `UnexpectedFailure` with the error as its cause, as
   `JsonResponse.decode` returns a `DecodeFailure`.

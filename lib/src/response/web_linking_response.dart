@@ -2,13 +2,17 @@ import 'response_view.dart';
 
 /// One link from a `Link` header, as RFC 5988 specifies.
 final class WebLink {
-  /// Creates a link to [uri] with [params].
-  const WebLink({required this.uri, this.params = const {}});
+  /// Creates a link to [uri] with a copy of [params].
+  ///
+  /// A later change to [params] does not change the link.
+  WebLink({required this.uri, Map<String, String> params = const {}}) : params = Map.unmodifiable(params);
 
   /// The target of the link. It can be relative. See [resolve].
   final Uri uri;
 
-  /// The parameters of the link. The names are in lower case.
+  /// The parameters of the link. The map cannot change.
+  ///
+  /// In a link from a `Link` header, the names are in lower case.
   final Map<String, String> params;
 
   /// Returns a copy with the full URI. This method resolves [uri] against
@@ -137,7 +141,7 @@ final class WebLinkingResponse extends ResponseView {
         }
         if (name.isNotEmpty && !params.containsKey(name)) params[name] = value;
       }
-      if (uri != null && valid) links.add(WebLink(uri: uri, params: Map.unmodifiable(params)));
+      if (uri != null && valid) links.add(WebLink(uri: uri, params: params));
     }
     return links;
   }

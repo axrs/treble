@@ -262,6 +262,17 @@ void main() {
     });
   });
 
+  group('WebLink', () {
+    test('keeps a copy of the params that cannot change', () {
+      final params = {'rel': 'next'};
+      final link = WebLink(uri: Uri.parse('/a'), params: params);
+      params['rel'] = 'prev';
+      expect(link.rel, 'next');
+      expect(() => link.params['rel'] = 'last', throwsUnsupportedError);
+      expect(link.resolve(Uri.parse('https://x.test/')).rel, 'next');
+    });
+  });
+
   group('WebLinkingResponse', () {
     Map<String, WebLink> links(String header) =>
         DefaultResponse(status: 200, headers: Headers.of({'Link': header})).webLinking.links;
