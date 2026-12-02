@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Fix: `AutoRedirectingWire` followed a `Location` that a transport cannot
+  send, for example `//` or a port that is not from 1 to 65535. Then the
+  caller got an `InvalidRequestFailure`, and not the redirect reply. Now
+  the wire returns the redirect reply.
 - Fix: `saveTo` gave a file that exists the default mode of the system,
   for example `rw-r--r--`. Thus the other users could read a private file
   with the mode `rw-------`. Now `saveTo` keeps the mode of a file that

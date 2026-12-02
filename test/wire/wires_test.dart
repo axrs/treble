@@ -693,6 +693,21 @@ void main() {
       expect(mock.queries, 1);
     });
 
+    for (final location in ['//', '///x', 'https://a.test:99999/x', 'https://:443/x']) {
+      test('gives the reply of a Location that a transport cannot send: "$location"', () async {
+        final mock = MkWire()
+          ..next(redirect(location))
+          ..next(MkAnswer.text(200, 'followed'));
+        final result = await Request(
+          uri: Uri.parse('https://a.test/x'),
+          wire: mock,
+        ).through(AutoRedirectingWire.new).fetch();
+        expect(result.valueOrNull?.status, 302);
+        expect(result.valueOrNull?.headers.first('location'), location);
+        expect(mock.queries, 1);
+      });
+    }
+
     test('stops at the maximum number of redirects', () async {
       container.next(redirect('/again'), count: 10);
       final result = await Request(

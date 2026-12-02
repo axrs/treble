@@ -49,6 +49,11 @@ import '../core/wire.dart';
 /// `https`, for example `myapp://callback?code=1`. It returns that reply, so
 /// that the caller can read its `Location` header.
 ///
+/// The wire also does not follow a `Location` that a transport cannot send.
+/// Examples are `//` with no host, and a port that is not from 1 to 65535.
+/// The wire returns that reply, and does not give an
+/// [InvalidRequestFailure]. See [Request.validate] for the rules.
+///
 /// The wire also does not follow a redirect from `https` to `http`, and
 /// returns that reply. Without TLS, a person in the middle of the connection
 /// can read and change the next request and its body. Set
@@ -143,6 +148,9 @@ final class AutoRedirectingWire implements StreamWire {
       // caller, unless the caller accepts the downgrade.
       if (!allowDowngrade && scheme == 'http' && current.uri.scheme.toLowerCase() == 'https') break;
       final next = _next(current, resolved, response.status);
+      // A transport refuses a request that is not valid. Give the reply to
+      // the caller in place of that failure.
+      if (next.validate().isErr) break;
       if (identical(next.body, current.body) && !current.body.repeatable) break;
       await release(value);
       if (current.cancelToken?.isCancelled ?? false) {
