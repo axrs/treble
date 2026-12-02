@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.0.0
+
 - Internal: Write the documentation comments in ASD-STE100 Simplified
   Technical English.
 

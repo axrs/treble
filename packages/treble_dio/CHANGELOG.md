@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.0.0
+
 - Internal: Complete the README, and add the examples of a shared and an
   own Dio client.
 - Internal: Write the documentation comments in ASD-STE100 Simplified

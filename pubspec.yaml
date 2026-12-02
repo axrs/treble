@@ -1,7 +1,7 @@
 name: treble
 description: An HTTP client with results, wires, and a mock server.
-version: 0.7.0
-# repository: https://github.com/my_org/my_repo
+version: 1.0.0
+repository: https://github.com/axrs/treble
 
 environment:
   sdk: ^3.10.7

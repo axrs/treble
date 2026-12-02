@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 1.0.0
+
 - Fix: `Response.text` took the charset from a quoted parameter value, for
   example from `type="text/xml; charset=iso-8859-1"`. Then a body that is
   not valid UTF-8 gave text, and not a `DecodeFailure`. Now the parser of

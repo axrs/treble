@@ -1,6 +1,7 @@
 name: treble_http
 description: A Treble wire that sends requests with the package:http client.
-version: 0.3.2
+version: 1.0.0
+repository: https://github.com/axrs/treble/tree/main/packages/treble_http
 publish_to: none
 
 environment:

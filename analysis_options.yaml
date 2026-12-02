@@ -46,7 +46,6 @@ linter:
     - throw_in_finally
     - unawaited_futures
     - unnecessary_null_checks
-    - use_declaring_parameters
 
 dart_code_metrics:
   extends:

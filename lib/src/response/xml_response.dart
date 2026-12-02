@@ -77,6 +77,7 @@ final class XmlResponse extends ResponseView {
   static Result<List<String>> _select(XmlDocument document, String query) {
     try {
       return Ok([
+        // ignore: experimental_member_use
         for (final node in document.xpath(query)) node.value ?? node.innerText,
       ]);
     } on Object catch (error) {
