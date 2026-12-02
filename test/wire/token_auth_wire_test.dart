@@ -149,6 +149,23 @@ void main() {
       gate.complete();
       expect((await pending).failureOrNull, isA<AuthFailure>());
     });
+
+    test('an inner token wire does not add its token to a different origin', () async {
+      final mock = MkWire()
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+          condition: hasPath('/a'),
+        )
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': 'https://api.test/b'})), condition: hasPath('/x'))
+        ..next(MkAnswer());
+      await Api(base: base, wire: mock)
+          .through(TokenAuthWire.decorator(token: () => const Ok('secret')))
+          .through(AutoRedirectingWire.decorator())
+          .get('a');
+      final queries = mock.takeAll(answer: anything).valueOrNull!;
+      expect(queries.map((q) => q.headers.first('authorization')), ['Bearer secret', null, 'Bearer secret']);
+      expect(queries[1].uri.host, 'other.test');
+    });
   });
 
   group('TokenCache', () {
@@ -251,6 +268,24 @@ void main() {
       gate.complete();
       final old = (await early).valueOrNull!;
       expect((await cache.refresh(old)).failureOrNull, isA<AuthFailure>());
+    });
+
+    test('a TokenCache fetch does not run in the zone of the request', () async {
+      final key = Object();
+      Object? seen = 'not run';
+      final cache = TokenCache(
+        fetch: () {
+          seen = Zone.current[key];
+          return const Ok('t');
+        },
+      );
+      await runZoned(cache.token, zoneValues: {key: 'request zone'});
+      expect(seen, isNull);
+    });
+
+    test('a TokenCache fetch that throws gives an AuthFailure', () async {
+      final cache = TokenCache(fetch: () async => throw StateError('down'));
+      expect((await cache.token()).failureOrNull, isA<AuthFailure>());
     });
   });
 

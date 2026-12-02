@@ -178,6 +178,32 @@ void main() {
       final refused = await Request(uri: home, wire: const HttpWire()).fetch();
       expect(refused.failureOrNull, isA<ConnectionFailure>());
     });
+
+    test('MkServerContainer replies 500 for a condition that throws, and does not hang', () async {
+      final container = MkServerContainer();
+      addTearDown(container.stop);
+      final home = (await container.start()).valueOrNull!;
+      container.next(MkAnswer(), condition: predicate((_) => throw StateError('bad')));
+      final result = await Request(
+        uri: home,
+        wire: const HttpWire(),
+        timeouts: const Timeouts(request: Duration(seconds: 5)),
+      ).fetch();
+      expect(result.valueOrNull?.status, 500);
+    });
+
+    test('MkServerContainer keeps a header value with a comma', () async {
+      final container = MkServerContainer();
+      addTearDown(container.stop);
+      final home = (await container.start()).valueOrNull!;
+      container.next(MkAnswer());
+      await Request(
+        uri: home,
+        wire: const HttpWire(),
+        headers: Headers.of({'Accept': 'text/html, application/json'}),
+      ).fetch();
+      expect(container.take().valueOrNull, hasHeader('accept', ['text/html, application/json']));
+    });
   });
 
   group('MkWire and MkServerContainer agree', () {

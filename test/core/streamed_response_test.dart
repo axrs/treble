@@ -179,6 +179,16 @@ void main() {
       expect(reply.head.headers.first('content-range'), 'bytes 0-1/9');
       expect(reply.head.bytes, isEmpty);
     });
+
+    test('pipe discards the body if the sink fails before it reads', () async {
+      var cancelled = false;
+      final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+      final reply = StreamedResponse(status: 200, body: body.stream);
+      final result = await reply.pipe(_FailingSink());
+      expect(result.failureOrNull, isA<SinkFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+      expect(cancelled, isTrue);
+    });
   });
 
   group('Request.stream', () {
@@ -335,6 +345,20 @@ void main() {
       expect(result.failureOrNull, isA<SinkFailure>());
       expect(result.failureOrNull?.retryable, isFalse);
     });
+
+    test('saveTo keeps the old file if the transfer fails', () async {
+      final dir = await Directory.systemTemp.createTemp('treble');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/report.pdf')..writeAsStringSync('old');
+      final failed = StreamedResponse(status: 200, body: Stream<List<int>>.error(const ConnectionFailure('reset')));
+      expect((await failed.saveTo(file)).isErr, isTrue);
+      expect(file.readAsStringSync(), 'old');
+      expect(dir.listSync(), hasLength(1));
+      final good = StreamedResponse(status: 200, body: Stream.value(utf8.encode('new')));
+      expect((await good.saveTo(file)).valueOrNull, 3);
+      expect(file.readAsStringSync(), 'new');
+      expect(dir.listSync(), hasLength(1));
+    });
   });
 }
 
@@ -354,4 +378,12 @@ final class _ListSink implements StreamConsumer<List<int>> {
 
   @override
   Future<void> close() async => closed = true;
+}
+
+final class _FailingSink implements StreamConsumer<List<int>> {
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async => throw const FileSystemException('cannot open');
+
+  @override
+  Future<void> close() async {}
 }

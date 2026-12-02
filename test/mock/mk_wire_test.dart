@@ -135,6 +135,67 @@ void main() {
       expect(bad.failureOrNull, isA<InvalidRequestFailure>());
       expect(mock.queries, 0);
     });
+
+    test('MkAnswer uses the standard reason of its status', () {
+      expect(MkAnswer.text(404, 'no').reason, 'Not Found');
+      expect(MkAnswer(status: 201).reason, 'Created');
+      expect(MkAnswer(status: 299).reason, '');
+      expect(MkAnswer(status: 404, reason: 'Gone away').reason, 'Gone away');
+      expect(MkAnswer().copyWith(status: 503).reason, 'Service Unavailable');
+      expect(MkAnswer(reason: 'Fine').copyWith(body: [1]).reason, 'Fine');
+    });
+
+    test('MkWire gives no body for HEAD, 204, and 304', () async {
+      final mock = MkWire()
+        ..next(MkAnswer.text(200, 'body'))
+        ..next(MkAnswer.text(204, 'body'))
+        ..next(MkAnswer.text(200, 'body'));
+      final head = await Request(uri: base, method: HttpMethod.head, wire: mock).fetch();
+      final empty = await Request(uri: base, wire: mock).fetch();
+      final full = await Request(uri: base, wire: mock).fetch();
+      expect([head, empty, full].map((r) => r.valueOrNull?.bytes.length), [0, 0, 4]);
+    });
+
+    test('MkWire gives a failure for a body stream that fails', () async {
+      final mock = MkWire()..next(MkAnswer());
+      final result = await mock.send(
+        Request(
+          uri: base,
+          method: HttpMethod.post,
+          body: StreamBody(Stream.error(StateError('boom'))),
+          wire: mock,
+        ),
+      );
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+    });
+
+    test('MkWire gives status 500 for a condition that throws', () async {
+      final mock = MkWire()..next(MkAnswer(), condition: predicate((_) => throw StateError('bad')));
+      final response = (await Request(uri: base, wire: mock).fetch()).valueOrNull!;
+      expect(response.status, 500);
+      expect(response.text.valueOrNull, contains('bad'));
+    });
+
+    test('MkWire joins the values of one header, as a transport does', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: base,
+        wire: mock,
+        headers: Headers.of({
+          'X-List': ['a', 'b'],
+          'Cookie': ['a=1', 'b=2'],
+        }),
+      ).fetch();
+      final query = mock.take().valueOrNull!;
+      expect(query, allOf(hasHeader('x-list', ['a, b']), hasHeader('cookie', ['a=1; b=2'])));
+    });
+
+    test('a negative count adds an answer that the mock never gives', () {
+      final mock = MkWire()
+        ..next(MkAnswer(), count: -3)
+        ..next(MkAnswer());
+      expect(mock.unused, 1);
+    });
   });
 
   group('FakeWire.handler', () {
@@ -160,6 +221,11 @@ void main() {
       final token = CancelToken()..cancel();
       final cancelled = await Request(uri: base, wire: wire, cancelToken: token).fetch();
       expect(cancelled.failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('FakeWire.copyWith with no response keeps the handler', () async {
+      final wire = FakeWire.handler((_) => Ok(DefaultResponse(status: 418))).copyWith();
+      expect((await Request(uri: base, wire: wire).fetch()).valueOrNull?.status, 418);
     });
   });
 

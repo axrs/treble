@@ -187,6 +187,12 @@ void main() {
         expect(reply.json.assertJson(bad).failureOrNull, isA<AssertionFailure>(), reason: bad);
       }
     });
+
+    test('json.decode gives a DecodeFailure if the decoder throws', () {
+      final response = DefaultResponse.text(status: 200, body: '{"id":"x"}');
+      final result = response.json.decode((json) => Ok((json! as Map)['id'] as int));
+      expect(result.failureOrNull, isA<DecodeFailure>());
+    });
   });
 
   group('XmlResponse', () {
@@ -244,6 +250,9 @@ void main() {
   });
 
   group('WebLinkingResponse', () {
+    Map<String, WebLink> links(String header) =>
+        DefaultResponse(status: 200, headers: Headers.of({'Link': header})).webLinking.links;
+
     test('keeps each link of one relation type', () {
       final response = DefaultResponse(
         status: 200,
@@ -303,6 +312,30 @@ void main() {
     test('a quoted value with no end in the last link keeps the earlier links', () {
       final found = linksOf('<https://a.test/1>; rel="next", <https://a.test/2>; rel="prev');
       expect(found.keys, ['next']);
+    });
+
+    test('a comma or a semicolon in a URI or a quoted value does not divide a link', () {
+      final found = links('<https://x.test/?ids=1,2;3>; rel="next"; title="a, b; c", <https://x.test/last>; rel=last');
+      expect(found['next']?.uri.toString(), 'https://x.test/?ids=1,2;3');
+      expect(found['next']?.params['title'], 'a, b; c');
+      expect(found['last']?.uri.toString(), 'https://x.test/last');
+    });
+
+    test('a link with more than one relation type is in the map for each type', () {
+      final found = links('<https://x.test/p/9>; rel="last Prev"');
+      expect(found.keys, unorderedEquals(['last', 'prev']));
+    });
+
+    test('ignores a part that is not a link', () {
+      expect(links('nonsense, <https://x.test/a>; rel=a').keys, ['a']);
+      expect(links(''), isEmpty);
+    });
+
+    test('WebLink.resolve gives the full URI', () {
+      final response = DefaultResponse(status: 200, headers: Headers.of({'Link': '</v1/users?page=2>; rel="next"'}));
+      final next = response.webLinking.links['next']!.resolve(Uri.parse('https://api.test/v1/users'));
+      expect(next.uri.toString(), 'https://api.test/v1/users?page=2');
+      expect(next.rel, 'next');
     });
   });
 }

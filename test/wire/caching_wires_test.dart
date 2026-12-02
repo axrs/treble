@@ -165,6 +165,40 @@ void main() {
       expect(await body(request()), 'two');
       expect(mock.queries, 2);
     });
+
+    test('CachingWire does not keep a failure', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 503))
+        ..next(MkAnswer.text(200, 'fresh'));
+      final api = Api(base: base, wire: mock).through(CachingWire.decorator());
+      expect((await api.get('x')).valueOrNull?.status, 503);
+      expect((await api.get('x')).valueOrNull?.text.valueOrNull, 'fresh');
+      expect((await api.get('x')).valueOrNull?.text.valueOrNull, 'fresh');
+      expect(mock.queries, 2);
+    });
+
+    test('a caching wire gives a CancelledFailure for a cancelled request', () async {
+      final mock = MkWire()..next(MkAnswer.text(200, 'kept'));
+      final api = Api(base: base, wire: mock).through(CachingWire.decorator());
+      await api.get('x');
+      final token = CancelToken()..cancel();
+      expect((await api.get('x', cancelToken: token)).failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('the cache key ignores the letter case and the sequence of header names', () async {
+      var calls = 0;
+      final wire = FakeWire.handler((_) {
+        calls++;
+        return Ok(DefaultResponse(status: 200));
+      });
+      final caching = CachingWire.decorator();
+      Future<void> get(Headers headers) => Request(uri: base, wire: wire, headers: headers).through(caching).fetch();
+      await get(Headers.of({'Accept': 'x', 'X-A': '1'}));
+      await get(Headers.of({'x-a': '1', 'accept': 'x'}));
+      expect(calls, 1);
+      await get(Headers.of({'Accept': 'y'}));
+      expect(calls, 2);
+    });
   });
 
   group('ETagCachingWire and session data', () {
@@ -476,6 +510,27 @@ void main() {
       expect(written, everyElement(isTrue));
       expect(directory.listSync(), hasLength(1));
       expect(await cache.read('a'), hasLength(1));
+    });
+
+    test('FcWire keeps bodies apart for each host and each token', () async {
+      final dir = await Directory.systemTemp.createTemp('treble-fc');
+      final cache = FcCache(path: dir.path);
+      Future<String?> get(String uri, MkWire wire, {String token = 'a'}) async => (await Request(
+        uri: Uri.parse(uri),
+        headers: Headers.of({'Authorization': 'Bearer $token'}),
+        wire: wire,
+      ).through(FcWire.decorator(cache: cache)).fetch()).valueOrNull?.text.valueOrNull;
+      expect(await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'one'))), 'one');
+      expect(await get('https://two.test/d', MkWire()..next(MkAnswer.text(200, 'two'))), 'two');
+      expect(
+        await get('https://one.test/d', MkWire()..next(MkAnswer.text(200, 'other user')), token: 'b'),
+        'other user',
+      );
+      expect(await get('https://one.test/d', MkWire()), 'one');
+      final names = dir.listSync().map((f) => f.uri.pathSegments.last).toList();
+      expect(names.every((name) => RegExp(r'^[0-9a-f]{32}$').hasMatch(name)), isTrue);
+      expect(names.any((name) => name.contains('Bearer')), isFalse);
+      await dir.delete(recursive: true);
     });
   });
 
@@ -908,6 +963,43 @@ void main() {
 
     test('is true for a folder that does not exist', () async {
       expect(await FcCache(path: '${dir.path}/missing').invalidate(), isTrue);
+    });
+  });
+
+  group('MemoryResponseStore', () {
+    test('MemoryResponseStore with a limit of 0 or less keeps nothing', () {
+      for (final limit in [0, -1]) {
+        final store = MemoryResponseStore(maxEntries: limit)..write('a', DefaultResponse(status: 200));
+        expect(store.length, 0);
+        expect(store.read('a'), isNull);
+      }
+    });
+
+    test('MemoryResponseStore removes the least recently used response', () {
+      final store = MemoryResponseStore(maxEntries: 2);
+      final response = DefaultResponse(status: 200);
+      store
+        ..write('a', response)
+        ..write('b', response);
+      store.read('a');
+      store.write('c', response);
+      expect(store.length, 2);
+      expect(store.read('b'), isNull);
+      expect(store.read('a'), isNotNull);
+      expect(store.read('c'), isNotNull);
+      expect(MemoryResponseStore(maxEntries: null).maxEntries, isNull);
+    });
+  });
+
+  group('FcCache', () {
+    test('FcCache leaves no temporary file', () async {
+      final dir = Directory.systemTemp.createTempSync('treble');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final cache = FcCache(path: dir.path);
+      expect(await cache.write('a', [1, 2]), isTrue);
+      expect(await cache.write('a', [3]), isTrue);
+      expect(await cache.read('a'), [3]);
+      expect(dir.listSync(), hasLength(1));
     });
   });
 }

@@ -343,4 +343,37 @@ void main() {
       expect(store.length, 1);
     });
   });
+
+  group('ETagCheckingWire', () {
+    test('ETagCheckingWire with a GET check does not use the cache for the check', () async {
+      var tag = '"1"';
+      var calls = 0;
+      final wire = FakeWire.handler((_) {
+        calls++;
+        return Ok(DefaultResponse.text(status: 200, body: 'v$tag', headers: Headers.of({'ETag': tag})));
+      });
+      final request = Request(uri: base, wire: wire).through(ETagCheckingWire.cached(checkMethod: HttpMethod.get));
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"1"');
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"1"');
+      tag = '"2"';
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"2"');
+      expect((await request.fetch()).valueOrNull?.text.valueOrNull, 'v"2"');
+      expect(calls, 4);
+    });
+
+    test('ETagCheckingWire keeps the cached response if the check fails', () async {
+      var down = false;
+      final wire = FakeWire.handler(
+        (_) => down
+            ? const Err(ConnectionFailure('down'))
+            : Ok(DefaultResponse.text(status: 200, body: 'v', headers: Headers.of({'ETag': '"1"'}))),
+      );
+      final store = MemoryResponseStore();
+      final request = Request(uri: base, wire: wire).through(ETagCheckingWire.cached(store: store));
+      await request.fetch();
+      down = true;
+      expect((await request.fetch()).failureOrNull, isA<ConnectionFailure>());
+      expect(store.length, 1);
+    });
+  });
 }

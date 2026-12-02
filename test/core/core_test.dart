@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:treble/mock.dart';
 import 'package:treble/treble.dart';
+import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
 
 final class _TagWire implements Wire {
@@ -27,6 +29,8 @@ final class _ThrowingWire implements Wire {
 }
 
 void main() {
+  final base = Uri.parse('https://api.test');
+
   group('Result', () {
     test('folds an Ok and an Err', () {
       const Result<int> ok = Ok(1);
@@ -349,6 +353,13 @@ void main() {
       expect(Uri.parse('https://x.test').appendPath('users/').toString(), 'https://x.test/users/');
       expect(Uri.parse('https://x.test/v1').appendPath('/').toString(), 'https://x.test/v1/');
     });
+
+    test('appendPath keeps a trailing slash and does not encode two times', () {
+      expect(base.appendPath('users/').toString(), 'https://api.test/users/');
+      expect(base.appendPath('files/a%2Fb').toString(), 'https://api.test/files/a%2Fb');
+      expect(base.appendPath('100%').toString(), 'https://api.test/100%25');
+      expect(Uri.parse('https://api.test/v1/').appendPath('').toString(), 'https://api.test/v1/');
+    });
   });
 
   group('HttpMethod', () {
@@ -470,6 +481,14 @@ void main() {
       ]);
       expect(body.encode().failureOrNull, isA<InvalidRequestFailure>());
     });
+
+    test('a JsonBody that contains itself gives an InvalidRequestFailure', () {
+      final map = <String, Object?>{};
+      map['self'] = map;
+      expect(JsonBody(map).encode().failureOrNull, isA<InvalidRequestFailure>());
+      final shared = [1];
+      expect(JsonBody({'a': shared, 'b': shared}).encode().isOk, isTrue);
+    });
   });
 
   group('CancelToken.onCancel', () {
@@ -537,6 +556,18 @@ void main() {
       token.onCancel(() => called = true)();
       await Future<void>.delayed(Duration.zero);
       expect(called, isFalse);
+    });
+
+    test('an onCancel callback runs in its own zone', () async {
+      final errors = <Object>[];
+      final token = CancelToken();
+      runZonedGuarded(() => token.onCancel(() => throw StateError('cb')), (error, _) => errors.add(error));
+      var other = false;
+      token.onCancel(() => other = true);
+      token.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(errors, [isA<StateError>()]);
+      expect(other, isTrue);
     });
   });
 
@@ -722,6 +753,144 @@ void main() {
         cancelToken: token,
       ).fetch();
       expect(result.failureOrNull, isA<CancelledFailure>());
+    });
+
+    test('a redirected request knows the first URI', () {
+      final first = Request(uri: base, wire: const FakeWire());
+      expect(first.isCrossOriginRedirect, isFalse);
+      final hop = first.copyWith(uri: Uri.parse('https://other.test'), redirectedFrom: () => base);
+      expect(hop.isCrossOriginRedirect, isTrue);
+      expect(hop.copyWith(uri: Uri.parse('https://API.test:443/x')).isCrossOriginRedirect, isFalse);
+    });
+  });
+
+  group('Request.validate', () {
+    Request request({Uri? uri, HttpMethod method = HttpMethod.get, Headers headers = const Headers.empty()}) =>
+        Request(uri: uri ?? base, method: method, headers: headers, wire: const FakeWire());
+
+    test('accepts a correct request', () {
+      expect(request(headers: Headers.of({'X-Trace': 'a b'})).validate().isOk, isTrue);
+    });
+
+    test('refuses a URI that is not an absolute HTTP address', () {
+      for (final uri in ['/relative', 'ftp://host/x', 'file:///tmp/x']) {
+        expect(request(uri: Uri.parse(uri)).validate().failureOrNull, isA<InvalidRequestFailure>(), reason: uri);
+      }
+    });
+
+    test('refuses a method, a header name, or a header value that is not valid', () {
+      expect(request(method: const HttpMethod('GE T')).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'Bad Name': 'x'})).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'X-A': 'a\r\nInjected: yes'})).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'X-A': 'a\u0000'})).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'X-A': 'café'})).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'X-A': '€'})).validate().isErr, isTrue);
+      expect(request(headers: Headers.of({'X-A': 'a\tb ~'})).validate().isOk, isTrue);
+      expect(request(headers: Headers.of({'X-A': ''})).validate().isOk, isTrue);
+    });
+
+    test('refuses a port that is not from 1 to 65535', () {
+      for (final uri in ['http://127.0.0.1:70000/x', 'http://127.0.0.1:0/x']) {
+        expect(request(uri: Uri.parse(uri)).validate().failureOrNull, isA<InvalidRequestFailure>(), reason: uri);
+      }
+      expect(request(uri: Uri.parse('http://127.0.0.1:65535/x')).validate().isOk, isTrue);
+    });
+
+    test('refuses a time limit of zero or less, and accepts null and more than zero', () {
+      Result<Request> check(Timeouts timeouts) => request().copyWith(timeouts: timeouts).validate();
+      const zero = Duration.zero;
+      const negative = Duration(seconds: -1);
+      for (final (name, bad) in [
+        ('connect zero', const Timeouts(connect: zero)),
+        ('socket zero', const Timeouts(socket: zero)),
+        ('request zero', const Timeouts(request: zero)),
+        ('connect negative', const Timeouts(connect: negative)),
+        ('socket negative', const Timeouts(socket: negative)),
+        ('request negative', const Timeouts(request: negative)),
+      ]) {
+        final failure = check(bad).failureOrNull;
+        expect(failure, isA<InvalidRequestFailure>(), reason: name);
+        expect(failure?.retryable, isFalse, reason: name);
+      }
+      expect(check(const Timeouts(connect: zero)).failureOrNull?.message, contains('connect'));
+      expect(check(const Timeouts()).isOk, isTrue);
+      const micro = Duration(microseconds: 1);
+      expect(check(const Timeouts(connect: micro, socket: micro, request: micro)).isOk, isTrue);
+    });
+
+    test('HttpWire refuses a port that is not valid, and RetryWire does not send again', () async {
+      final result = await Request(
+        uri: Uri.parse('http://127.0.0.1:70000/x'),
+        wire: const HttpWire(),
+      ).through(RetryWire.decorator(delay: Duration.zero)).fetch();
+      expect(result.failureOrNull, isA<InvalidRequestFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+    });
+
+    test('MkWire gives the failure, and RetryWire does not send again', () async {
+      final mock = MkWire()..next(MkAnswer(), count: 3);
+      final result = await Api(
+        base: base,
+        wire: mock,
+      ).through(RetryWire.decorator(delay: Duration.zero)).get('a', headers: Headers.of({'Bad Name': 'x'}));
+      expect(result.failureOrNull, isA<InvalidRequestFailure>());
+      expect(result.failureOrNull?.retryable, isFalse);
+      expect(mock.queries, 0);
+    });
+  });
+
+  group('Response.text', () {
+    DefaultResponse response(List<int> bytes, [String? type]) => DefaultResponse(
+      status: 200,
+      headers: type == null ? const Headers.empty() : Headers.of({'Content-Type': type}),
+      bytes: bytes,
+    );
+
+    test('uses the charset of the Content-Type header', () {
+      expect(response(latin1.encode('café'), 'text/plain; charset=iso-8859-1').text.valueOrNull, 'café');
+      expect(response(latin1.encode('café'), 'text/plain; charset="ISO-8859-1"').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café'), 'text/plain; charset=utf-8').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café')).text.valueOrNull, 'café');
+    });
+
+    test('removes a UTF-8 byte order mark', () {
+      expect(response([0xEF, 0xBB, 0xBF, ...utf8.encode('hi')]).text.valueOrNull, 'hi');
+    });
+
+    test('tries UTF-8 for a charset that is not known, and knows usual names', () {
+      expect(response(utf8.encode('café'), 'text/plain; charset=windows-1252').text.valueOrNull, 'café');
+      expect(response(utf8.encode('café'), 'text/plain; charset=utf8').text.valueOrNull, 'café');
+      expect(response(latin1.encode('café'), 'text/plain; charset=latin1').text.valueOrNull, 'café');
+      expect(response([0xff], 'text/plain; charset=klingon').text.failureOrNull, isA<DecodeFailure>());
+    });
+
+    test('knows each style of the names of ISO-8859-1', () {
+      for (final name in ['latin-1', 'Latin1', 'ISO8859-1', 'iso_8859-1', 'ISO_8859-1:1987', 'l1', 'cp819', 'IBM819']) {
+        expect(response(latin1.encode('café'), 'text/plain; charset=$name').text.valueOrNull, 'café', reason: name);
+      }
+    });
+
+    test('decodes ISO-8859-1 as Windows-1252, as a browser does', () {
+      expect(response([0x93, 0x61, 0x94, 0x80], 'text/plain; charset=iso-8859-1').text.valueOrNull, '“a”€');
+    });
+
+    test('decodes ISO-8859-15', () {
+      for (final name in ['iso-8859-15', 'ISO8859-15', 'latin-9', 'l9']) {
+        expect(
+          response([0x63, 0x61, 0x66, 0xe9, 0x20, 0xa4, 0xbd], 'text/plain; charset=$name').text.valueOrNull,
+          'café €œ',
+          reason: name,
+        );
+      }
+    });
+
+    test('Response.text decodes Windows-1252', () {
+      final response = DefaultResponse(
+        status: 200,
+        headers: Headers.of({'Content-Type': 'text/plain; charset=windows-1252'}),
+        bytes: [0x93, 0x68, 0x69, 0x94, 0x80],
+      );
+      expect(response.text.valueOrNull, '“hi”€');
     });
   });
 }

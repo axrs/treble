@@ -149,6 +149,20 @@ void main() {
       await api.post('a', body: _TextOnce(big));
       expect(mock.take().valueOrNull, allOf(hasHeader('content-encoding', ['gzip']), hasBody(big)));
     });
+
+    test('GzipRequestWire removes a Content-Length header', () async {
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: base,
+        method: HttpMethod.post,
+        body: TextBody('a' * 5000),
+        headers: Headers.of({'Content-Length': '5000'}),
+        wire: mock,
+      ).through(GzipRequestWire.decorator()).fetch();
+      final query = mock.take().valueOrNull!;
+      expect(query.headers.contains('content-length'), isFalse);
+      expect(query.headers.first('content-encoding'), 'gzip');
+    });
   });
 
   group('MkWire answers', () {

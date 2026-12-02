@@ -216,6 +216,136 @@ void main() {
       expect(result.valueOrNull?.text.valueOrNull, 'body');
       expect(lines.last, contains('<4 more characters>'));
     });
+
+    test('hides secrets and cuts a long body', () async {
+      final logs = <String>[];
+      final mock = MkWire()
+        ..next(MkAnswer.text(200, 'x' * 50).copyWith(headers: Headers.of({'Set-Cookie': 'id=secret'})));
+      await Request(
+        uri: Uri.parse('https://user:pass@api.test/x'),
+        headers: Headers.of({'Authorization': 'Bearer secret', 'Accept': 'text/plain'}),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'), maxBody: 10)).fetch();
+      final text = logs.join('\n');
+      expect(text, isNot(contains('secret')));
+      expect(text, isNot(contains('pass')));
+      expect(text, contains('GET https://<hidden>@api.test/x'));
+      expect(text, contains('Authorization: <hidden>'));
+      expect(text, contains('Accept: text/plain'));
+      expect(text, contains('xxxxxxxxxx... <40 more characters>'));
+    });
+
+    test('hides a user name with no password, because it is often a token', () async {
+      final logs = <String>[];
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: Uri.parse('https://ghp_SECRET@api.test/x'),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'))).fetch();
+      expect(logs.first, startsWith('GET https://<hidden>@api.test/x'));
+      expect(logs.join(), isNot(contains('SECRET')));
+    });
+
+    test('hides a token in the user name before a password', () async {
+      final logs = <String>[];
+      final mock = MkWire()..next(MkAnswer());
+      await Request(
+        uri: Uri.parse('https://ghp_SECRET:x-oauth-basic@api.test/x'),
+        wire: mock,
+      ).through(VerboseWire.decorator(log: (m) => logs.add('$m'))).fetch();
+      expect(logs.first, startsWith('GET https://<hidden>@api.test/x'));
+      expect(logs.join(), isNot(contains('SECRET')));
+    });
+
+    test('VerboseWire hides a header name in any letter case', () async {
+      final log = <Object?>[];
+      await Request(
+        uri: base,
+        wire: const FakeWire(),
+        headers: Headers.of({'x-secret': 'tok'}),
+      ).through((origin) => VerboseWire(origin, log: log.add, hidden: {'X-Secret'})).fetch();
+      expect(log.first, allOf(contains('<hidden>'), isNot(contains('tok'))));
+    });
+
+    test('VerboseWire hides secret fields', () async {
+      final log = <Object?>[];
+      final wire = FakeWire.handler(
+        (_) => Ok(
+          DefaultResponse.text(
+            status: 200,
+            body: '{"access_token":"tok-1","user":{"name":"a"}}',
+            headers: Headers.of({'Content-Type': 'application/json'}),
+          ),
+        ),
+      );
+      await Request(
+        uri: Uri.parse('https://api.test/token?api_key=k-1&page=2'),
+        method: HttpMethod.post,
+        wire: wire,
+        body: FormBody({
+          'grant_type': ['password'],
+          'Password': ['hunter2'],
+        }),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, allOf(contains('page=2'), contains('grant_type'), contains('"name":"a"')));
+      for (final secret in ['k-1', 'hunter2', 'tok-1']) {
+        expect(text, isNot(contains(secret)));
+      }
+      log.clear();
+      await Request(
+        uri: base,
+        method: HttpMethod.post,
+        wire: const FakeWire(),
+        body: JsonBody({'token': 't-9'}),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      expect(log.first, isNot(contains('t-9')));
+    });
+
+    test('VerboseWire hides a secret field in each style of name', () async {
+      final log = <Object?>[];
+      final wire = FakeWire.handler(
+        (_) => Ok(
+          DefaultResponse.text(
+            status: 200,
+            body: '{"accessToken":"s-1","refreshToken":"s-2","idToken":"s-3","user":{"name":"a"}}',
+            headers: Headers.of({'Content-Type': 'application/json'}),
+          ),
+        ),
+      );
+      await Request(
+        uri: Uri.parse('https://api.test/login?Access-Token=s-4&page=2'),
+        method: HttpMethod.post,
+        wire: wire,
+        body: JsonBody({'clientSecret': 's-5', 'PASSWORD': 's-6', 'sessionToken': 's-7', 'user': 'jeff'}),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, allOf(contains('page=2'), contains('jeff'), contains('"name":"a"')));
+      for (final secret in ['s-1', 's-2', 's-3', 's-4', 's-5', 's-6', 's-7']) {
+        expect(text, isNot(contains(secret)));
+      }
+    });
+
+    test('VerboseWire hides the common API key headers', () async {
+      final log = <Object?>[];
+      await Request(
+        uri: base,
+        wire: const FakeWire(),
+        headers: Headers.of({
+          'X-Goog-Api-Key': 'h-1',
+          'Api-Key': 'h-2',
+          'X-Amz-Security-Token': 'h-3',
+          'Private-Token': 'h-4',
+          'X_API_KEY': 'h-5',
+          'Accept': 'text/plain',
+        }),
+      ).through(VerboseWire.decorator(log: log.add)).fetch();
+      final text = log.join('\n');
+      expect(text, contains('Accept: text/plain'));
+      for (final secret in ['h-1', 'h-2', 'h-3', 'h-4', 'h-5']) {
+        expect(text, isNot(contains(secret)));
+      }
+    });
   });
 
   group('RetryWire', () {
@@ -686,6 +816,119 @@ void main() {
       expect(result.valueOrNull?.headers.values('location'), ['/a', 'https://other.test/b']);
       expect(mock.queries, 1);
     });
+
+    group('with a token wire', () {
+      late MkWire mock;
+      late Api api;
+
+      setUp(() {
+        mock = MkWire();
+        api = Api(
+          base: base,
+          wire: mock,
+        ).through(AutoRedirectingWire.decorator()).through(TokenAuthWire.decorator(token: () => const Ok('secret')));
+      });
+
+      MkQuery last() => mock.takeAll(answer: anything).valueOrNull!.last;
+
+      test('removes credentials for a redirect to a different origin', () async {
+        mock
+          ..next(
+            MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+            condition: hasPath('/a'),
+          )
+          ..next(MkAnswer());
+        await api.get('a', headers: Headers.of({'Cookie': 'id=1'}));
+        final hop = last();
+        expect(hop.uri.host, 'other.test');
+        expect(hop, allOf(hasHeader('authorization', isEmpty), hasHeader('cookie', isEmpty)));
+      });
+
+      test('removes API key headers for a redirect to a different origin', () async {
+        mock
+          ..next(
+            MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+            condition: hasPath('/a'),
+          )
+          ..next(MkAnswer());
+        await api.get('a', headers: Headers.of({'X-Api-Key': 'key', 'x-goog-api-key': 'key', 'X-Trace': 't'}));
+        final hop = last();
+        expect(hop.uri.host, 'other.test');
+        expect(
+          hop,
+          allOf(hasHeader('x-api-key', isEmpty), hasHeader('x-goog-api-key', isEmpty), hasHeader('x-trace', ['t'])),
+        );
+      });
+
+      test('removes the extra credential headers for a redirect to a different origin', () async {
+        final custom = Api(
+          base: base,
+          wire: mock,
+          headers: Headers.of({'X-Tenant-Secret': 's'}),
+        ).through(AutoRedirectingWire.decorator(extraCredentialHeaders: {'x-tenant-secret'}));
+        mock
+          ..next(
+            MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+            condition: hasPath('/a'),
+          )
+          ..next(MkAnswer());
+        await custom.get('a');
+        expect(last(), hasHeader('x-tenant-secret', isEmpty));
+      });
+
+      test('keeps API key headers for a redirect to the same origin', () async {
+        mock
+          ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})), condition: hasPath('/a'))
+          ..next(MkAnswer());
+        await api.get('a', headers: Headers.of({'X-Api-Key': 'key'}));
+        expect(last(), hasHeader('x-api-key', ['key']));
+      });
+
+      test('keeps credentials for a redirect to the same origin', () async {
+        mock
+          ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})), condition: hasPath('/a'))
+          ..next(MkAnswer());
+        await api.get('a');
+        expect(last(), hasHeader('authorization', ['Bearer secret']));
+      });
+
+      test('a 303 reply changes a POST to a GET without a body', () async {
+        mock
+          ..next(MkAnswer(status: 303, headers: Headers.of({'Location': '/done'})), condition: hasPath('/post'))
+          ..next(MkAnswer());
+        await api.post('post', body: JsonBody({'a': 1}));
+        final hop = last();
+        expect(
+          hop,
+          allOf(hasMethod('GET'), hasPath('/done'), hasBodyBytes(isEmpty), hasHeader('content-type', isEmpty)),
+        );
+      });
+
+      test('a 307 reply keeps the method and the body', () async {
+        mock
+          ..next(MkAnswer(status: 307, headers: Headers.of({'Location': '/again'})), condition: hasPath('/post'))
+          ..next(MkAnswer());
+        await api.post('post', body: JsonBody({'a': 1}));
+        expect(last(), allOf(hasMethod('POST'), hasJson({'a': 1})));
+      });
+
+      test('a 303 reply can follow with a body that is not repeatable', () async {
+        mock
+          ..next(MkAnswer(status: 303, headers: Headers.of({'Location': '/done'})), condition: hasPath('/upload'))
+          ..next(MkAnswer.text(200, 'done'));
+        final result = await api.post('upload', body: StreamBody(Stream.value([1])));
+        expect(result.valueOrNull?.text.valueOrNull, 'done');
+      });
+    });
+
+    test('AutoRedirectingWire does not follow a 304', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 304, headers: Headers.of({'Location': '/other'})))
+        ..next(MkAnswer.text(200, 'followed'));
+      final result = await Request(uri: base, wire: mock).through(AutoRedirectingWire.decorator()).fetch();
+      expect(result.valueOrNull?.status, 304);
+      expect(mock.unused, 1);
+    });
   });
 
   group('TrustedWire', () {
@@ -1084,6 +1327,42 @@ void main() {
       });
     });
   });
+
+  group('BodyLimitWire', () {
+    test('BodyLimitWire refuses a large body', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(body: List.filled(10, 1)), count: 3)
+        ..next(MkAnswer(body: List.filled(3, 1)));
+      Request request() => Request(uri: base, wire: mock).through(BodyLimitWire.decorator(maxBytes: 5));
+      expect((await request().fetch()).failureOrNull, isA<BodyTooLargeFailure>());
+      final chunks = Stream.fromIterable([
+        [1, 2, 3],
+        [4, 5, 6],
+      ]);
+      final reply = StreamedResponse(status: 200, body: chunks);
+      expect((await reply.read(maxBytes: 5)).failureOrNull, isA<BodyTooLargeFailure>());
+      const known = StreamedResponse(status: 200, body: Stream.empty(), length: 100);
+      expect((await known.read(maxBytes: 5)).failureOrNull, isA<BodyTooLargeFailure>());
+      expect((await request().stream()).failureOrNull, isA<BodyTooLargeFailure>());
+    });
+
+    test('BodyLimitWire stream gives an error event at the limit', () async {
+      const origin = _ChunkWire([
+        [1, 2, 3],
+        [4, 5, 6],
+      ]);
+      final reply = (await const BodyLimitWire(
+        origin,
+        maxBytes: 5,
+      ).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      expect((await reply.read()).failureOrNull, isA<BodyTooLargeFailure>());
+      final small = (await const BodyLimitWire(
+        origin,
+        maxBytes: 6,
+      ).stream(Request(uri: base, wire: origin))).valueOrNull!;
+      expect((await small.read()).valueOrNull?.bytes, [1, 2, 3, 4, 5, 6]);
+    });
+  });
 }
 
 /// A wire that records whether it runs inside the MITM wires.
@@ -1205,4 +1484,17 @@ final class _TrackingWire implements StreamWire {
     final body = StreamController<List<int>>(onCancel: () => cancelled = true);
     return Ok(StreamedResponse(status: status, body: body.stream));
   }
+}
+
+final class _ChunkWire implements StreamWire {
+  const _ChunkWire(this.chunks);
+
+  final List<List<int>> chunks;
+
+  @override
+  Future<Result<Response>> send(Request request) async => Ok(DefaultResponse(status: 200));
+
+  @override
+  Future<Result<StreamedResponse>> stream(Request request) async =>
+      Ok(StreamedResponse(status: 200, body: Stream.fromIterable(chunks)));
 }
