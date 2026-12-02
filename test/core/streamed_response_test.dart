@@ -291,6 +291,18 @@ void main() {
     setUp(() async => temp = await Directory.systemTemp.createTemp('treble-save'));
     tearDown(() => temp.delete(recursive: true));
 
+    for (final mode in ['600', '640', '644']) {
+      test('keeps the mode $mode of a file that exists', () async {
+        final file = File('${temp.path}/secret.bin')..writeAsStringSync('old');
+        expect((await Process.run('chmod', [mode, file.path])).exitCode, 0);
+        final before = (await file.stat()).modeString();
+        final reply = StreamedResponse(status: 200, body: Stream.value(utf8.encode('new')));
+        expect((await reply.saveTo(file)).valueOrNull, 3);
+        expect(file.readAsStringSync(), 'new');
+        expect((await file.stat()).modeString(), before);
+      }, skip: Platform.isLinux || Platform.isMacOS ? false : 'POSIX modes only');
+    }
+
     test('writes the body to a file', () async {
       final wire = _ChunkWire(['ab', 'cd']);
       final file = File('${temp.path}/out.txt');

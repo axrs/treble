@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Fix: `saveTo` gave a file that exists the default mode of the system,
+  for example `rw-r--r--`. Thus the other users could read a private file
+  with the mode `rw-------`. Now `saveTo` keeps the mode of a file that
+  exists, on Linux and macOS.
 - Internal: Add examples of a JSON user, a base64 body, a wire with
   exponential backoff, and the paths of a status.
 - Internal: Complete the README for `1.0.0`, and add the request and mock
