@@ -109,6 +109,19 @@ void main() {
           otherwise: otherwise,
         );
 
+    test('gives an UnexpectedFailure if the handler throws', () {
+      final error = StateError('boom');
+      final response = RestResponse(DefaultResponse(status: 201));
+      for (final result in [
+        response.dispatch<int>(statuses: {201: (_) => throw error}),
+        response.dispatch<int>(classes: {StatusClass.success: (_) => throw error}),
+        response.dispatch<int>(otherwise: (_) => throw error),
+      ]) {
+        expect(result.failureOrNull, isA<UnexpectedFailure>().having((f) => f.cause, 'cause', same(error)));
+        expect(result.failureOrNull?.retryable, isFalse);
+      }
+    });
+
     test('selects the handler for the status first', () {
       expect(run(201).valueOrNull, 'created');
       expect(run(409).valueOrNull, 'conflict 409');

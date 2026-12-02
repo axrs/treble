@@ -54,6 +54,9 @@ final class RestResponse extends ResponseView {
   /// tries the handler in [classes] for the [StatusClass]. Then it tries
   /// [otherwise]. If no handler matches, it returns a [StatusFailure].
   ///
+  /// If the handler throws, this method returns an [UnexpectedFailure]. The
+  /// error is its cause. This method does not throw.
+  ///
   /// ```dart
   /// final outcome = response.rest.dispatch<CreateOutcome>(
   ///   statuses: {
@@ -71,7 +74,13 @@ final class RestResponse extends ResponseView {
     StatusHandler<T>? otherwise,
   }) {
     final handler = statuses[status] ?? classes[statusClass] ?? otherwise;
-    if (handler != null) return handler(this);
+    if (handler != null) {
+      try {
+        return handler(this);
+      } on Object catch (error) {
+        return Err(UnexpectedFailure('The handler of the status $status threw an error.', cause: error));
+      }
+    }
     final expected = [
       ...statuses.keys.map((s) => '<$s>'),
       ...classes.keys.map((c) => c.name),

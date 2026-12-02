@@ -62,11 +62,13 @@ final class CancelledFailure extends HttpFailure {
   const CancelledFailure([super.message = 'The request was cancelled.']) : super(cause: null);
 }
 
-/// A failure because a wire or a body threw an error.
+/// A failure because a wire, a body, or a function that you give threw an
+/// error.
 ///
 /// A wire must not throw. Thus this failure shows a defect in a wire, for
-/// example a custom decorator, and not a network problem. It is not
-/// [retryable].
+/// example a custom decorator, and not a network problem. A function that
+/// you give, for example a handler of `RestResponse.dispatch`, also gives
+/// this failure if it throws. It is not [retryable].
 final class UnexpectedFailure extends HttpFailure {
   /// Creates a failure with [message] and an optional [cause].
   const UnexpectedFailure(super.message, {super.cause});

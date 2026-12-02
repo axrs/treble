@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Fix: `RestResponse.dispatch` threw the error of a handler that throws.
+  Now it returns an `UnexpectedFailure` with the error as its cause, as
+  `JsonResponse.decode` returns a `DecodeFailure`.
 - Fix: `BasicAuthWire` sent a user name with an encoded colon, for example
   `corp%3Ajeff`, with a `:` in it. The server read `corp` as the user name,
   and the rest as the password. Now the wire gives an
