@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:treble/mock.dart';
+import 'package:treble/src/core/response.dart' show charsetOf;
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
@@ -845,6 +846,30 @@ void main() {
       headers: type == null ? const Headers.empty() : Headers.of({'Content-Type': type}),
       bytes: bytes,
     );
+
+    test('reads the charset parameter, and not a charset in a quoted value', () {
+      for (final (type, expected) in [
+        ('multipart/related; type="text/xml; charset=iso-8859-1"; charset=utf-8', 'utf-8'),
+        ('text/plain; charset="utf-8"', 'utf-8'),
+        ('text/plain;charset=UTF-8 ', 'UTF-8'),
+        ('text/plain; title="a \\" charset=x"; charset=latin1', 'latin1'),
+        ('text/plain; format=flowed; CHARSET = "iso-8859-1"', 'iso-8859-1'),
+        ('text/plain; type="charset=x', null),
+        ('text/plain; charset=', null),
+        ('text/plain', null),
+        ('text/plain; flag; charset=ascii', 'ascii'),
+      ]) {
+        expect(charsetOf(Headers.of({'Content-Type': type})), expected, reason: type);
+      }
+    });
+
+    test('gives a DecodeFailure for a body that is not UTF-8, also after a quoted charset', () {
+      final result = response([
+        0xC3,
+        0x28,
+      ], 'multipart/related; type="text/xml; charset=iso-8859-1"; charset=utf-8').text;
+      expect(result.failureOrNull, isA<DecodeFailure>());
+    });
 
     test('uses the charset of the Content-Type header', () {
       expect(response(latin1.encode('café'), 'text/plain; charset=iso-8859-1').text.valueOrNull, 'café');

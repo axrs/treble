@@ -183,17 +183,72 @@ const Set<String> _windows1252Labels = {
 const Set<String> _latin9Labels = {'iso885915', 'l9', 'latin9', 'csisolatin9'};
 
 /// Returns the charset of the `Content-Type` header in [headers], or `null`.
+///
+/// The function reads the parameters after the media type, as RFC 9110
+/// specifies. A parameter value can be a quoted text. A `;` or a `charset`
+/// in a quoted text is part of that value. Thus
+/// `multipart/related; type="text/xml; charset=x"; charset=utf-8` gives
+/// `utf-8`. In a quoted text, a `\` makes the next character part of the
+/// text, also a `"`. The function returns the first `charset` parameter. It
+/// returns `null` for an empty value.
 String? charsetOf(Headers headers) {
   final type = headers.first('content-type');
   if (type == null) return null;
-  for (final part in type.split(';').skip(1)) {
-    final index = part.indexOf('=');
-    if (index < 0) continue;
-    if (part.substring(0, index).trim().toLowerCase() != 'charset') continue;
-    final value = part.substring(index + 1).trim().replaceAll('"', '');
-    return value.isEmpty ? null : value;
+  for (final (name, value) in _parameters(type)) {
+    if (name != 'charset') continue;
+    final charset = value.trim();
+    return charset.isEmpty ? null : charset;
   }
   return null;
+}
+
+/// Returns the name and the value of each parameter of the media [type].
+///
+/// The names are in lower case. A quoted value has no quotes and no `\`
+/// escapes. A quoted value with no closing quote continues to the end of
+/// [type].
+Iterable<(String, String)> _parameters(String type) sync* {
+  var i = type.indexOf(';');
+  if (i < 0) return;
+  while (i < type.length) {
+    // Skip the `;` and the white space before the name.
+    while (i < type.length && (type[i] == ';' || type[i] == ' ' || type[i] == '\t')) {
+      i++;
+    }
+    final nameStart = i;
+    while (i < type.length && type[i] != '=' && type[i] != ';') {
+      i++;
+    }
+    final name = type.substring(nameStart, i).trim().toLowerCase();
+    if (i >= type.length || type[i] == ';') continue;
+    i++; // The `=`.
+    while (i < type.length && (type[i] == ' ' || type[i] == '\t')) {
+      i++;
+    }
+    final String value;
+    if (i < type.length && type[i] == '"') {
+      final buffer = StringBuffer();
+      i++;
+      while (i < type.length && type[i] != '"') {
+        if (type[i] == '\\' && i + 1 < type.length) i++;
+        buffer.write(type[i]);
+        i++;
+      }
+      i++; // The closing quote.
+      value = buffer.toString();
+      // Skip the text after the quoted value, up to the next `;`.
+      while (i < type.length && type[i] != ';') {
+        i++;
+      }
+    } else {
+      final valueStart = i;
+      while (i < type.length && type[i] != ';') {
+        i++;
+      }
+      value = type.substring(valueStart, i);
+    }
+    if (name.isNotEmpty) yield (name, value);
+  }
 }
 
 /// Decodes [bytes] with [table], the code points of the bytes from `0x80`

@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Fix: `Response.text` took the charset from a quoted parameter value, for
+  example from `type="text/xml; charset=iso-8859-1"`. Then a body that is
+  not valid UTF-8 gave text, and not a `DecodeFailure`. Now the parser of
+  the `Content-Type` header reads a quoted value as one value. `XmlResponse`,
+  `MkAnswer.text`, and `MkQuery.text` also use this parser.
 - Fix: `WebLink` kept the `params` map of the caller. A later change to
   that map changed the link. Now the link keeps a copy that cannot change.
 - Change: the `WebLink` constructor is not `const`, because it copies
