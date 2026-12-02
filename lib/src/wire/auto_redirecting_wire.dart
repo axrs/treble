@@ -25,15 +25,18 @@ import '../core/wire.dart';
 ///   its `Content-Type`, `Content-Length`, and `Content-Encoding` headers.
 /// - A 301 or 302 reply to a `POST` request does the same.
 /// - A redirect to a different origin (scheme, host, or port) removes the
-///   headers in [credentialHeaders]. Thus a token does not go to a
-///   different server.
+///   headers in [credentialHeaders] and in [extraCredentialHeaders]. Thus a
+///   token does not go to a different server. [credentialHeaders] also
+///   contains the headers that many APIs use for keys, for example
+///   `X-Api-Key`.
 ///
 /// Each redirected request has [Request.redirectedFrom]. `TokenAuthWire`
 /// uses it, and does not add its token to a request for a different
 /// origin. Thus you can add `TokenAuthWire` before or after this wire. For
-/// a token in a header that is not in [credentialHeaders], for example
-/// `X-Api-Key`, add `TokenAuthWire` before this wire. Then this wire wraps
-/// the token wire, and the token wire sees each redirect.
+/// a token in a header that is not in [credentialHeaders], add the name to
+/// [extraCredentialHeaders]. You can also add `TokenAuthWire` before this
+/// wire. Then this wire wraps the token wire, and the token wire sees each
+/// redirect.
 ///
 /// The redirected request does not have the fragment of the `Location`, the
 /// text after `#`, because a client does not send a fragment.
@@ -58,7 +61,15 @@ import '../core/wire.dart';
 final class AutoRedirectingWire implements StreamWire {
   /// Creates a wire that sends through [origin] and follows a maximum of
   /// [maxRedirects] redirects.
-  const AutoRedirectingWire(this.origin, {this.maxRedirects = 5, this.allowDowngrade = false});
+  ///
+  /// A redirect to a different origin also removes each header in
+  /// [extraCredentialHeaders].
+  const AutoRedirectingWire(
+    this.origin, {
+    this.maxRedirects = 5,
+    this.allowDowngrade = false,
+    this.extraCredentialHeaders = const {},
+  });
 
   /// Returns a [WireDecorator] that makes an [AutoRedirectingWire] with
   /// these options.
@@ -66,8 +77,17 @@ final class AutoRedirectingWire implements StreamWire {
   /// ```dart
   /// request.through(AutoRedirectingWire.decorator(maxRedirects: 3));
   /// ```
-  static WireDecorator decorator({int maxRedirects = 5, bool allowDowngrade = false}) =>
-      (origin) => AutoRedirectingWire(origin, maxRedirects: maxRedirects, allowDowngrade: allowDowngrade);
+  static WireDecorator decorator({
+    int maxRedirects = 5,
+    bool allowDowngrade = false,
+    Set<String> extraCredentialHeaders = const {},
+  }) =>
+      (origin) => AutoRedirectingWire(
+        origin,
+        maxRedirects: maxRedirects,
+        allowDowngrade: allowDowngrade,
+        extraCredentialHeaders: extraCredentialHeaders,
+      );
 
   /// The wire that gets each request.
   final Wire origin;
@@ -79,6 +99,14 @@ final class AutoRedirectingWire implements StreamWire {
   ///
   /// The default is `false`.
   final bool allowDowngrade;
+
+  /// The names of the other headers that a redirect to a different origin
+  /// removes.
+  ///
+  /// The wire also removes each header in [credentialHeaders]. Add each
+  /// header of your API that contains a secret and that is not in
+  /// [credentialHeaders]. The comparison of names ignores letter case.
+  final Set<String> extraCredentialHeaders;
 
   @override
   Future<Result<Response>> send(Request request) => _follow(request, origin.send, (response) => response, (_) async {});
@@ -163,7 +191,7 @@ final class AutoRedirectingWire implements StreamWire {
   /// A 303 reply changes the method to `GET`. A 301 or 302 reply to a `POST`
   /// request does the same. Then the request has no body. A redirect
   /// to a different origin removes the headers with credentials.
-  static Request _next(Request current, Uri target, int status) {
+  Request _next(Request current, Uri target, int status) {
     final first = current.redirectedFrom ?? current.uri;
     var next = current.copyWith(uri: target, redirectedFrom: () => first);
     final method = current.method;
@@ -179,7 +207,7 @@ final class AutoRedirectingWire implements StreamWire {
     }
     if (!current.uri.hasSameOrigin(target)) {
       var headers = next.headers;
-      for (final name in credentialHeaders) {
+      for (final name in [...credentialHeaders, ...extraCredentialHeaders]) {
         headers = headers.reset(name);
       }
       next = next.copyWith(headers: headers);
@@ -191,5 +219,27 @@ final class AutoRedirectingWire implements StreamWire {
   static const Set<int> redirectStatuses = {300, 301, 302, 303, 307, 308};
 
   /// The headers that the wire removes for a redirect to a different origin.
-  static const List<String> credentialHeaders = ['Authorization', 'Proxy-Authorization', 'Cookie'];
+  ///
+  /// The list contains the standard credential headers. It also contains
+  /// the headers that many APIs use for keys and session tokens. To remove
+  /// other headers, use [extraCredentialHeaders].
+  static const List<String> credentialHeaders = [
+    'Authorization',
+    'Proxy-Authorization',
+    'Cookie',
+    'X-Api-Key',
+    'Api-Key',
+    'X-Auth-Token',
+    'X-Access-Token',
+    'X-Refresh-Token',
+    'X-Session-Token',
+    'X-Csrf-Token',
+    'X-Xsrf-Token',
+    'X-Goog-Api-Key',
+    'X-Amz-Security-Token',
+    'Private-Token',
+    'X-Vault-Token',
+    'Ocp-Apim-Subscription-Key',
+    'X-Functions-Key',
+  ];
 }

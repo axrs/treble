@@ -8,6 +8,12 @@
   Technical English.
 - `HttpFailure` implements `Exception`.
 - Internal: Code formatted.
+- Fix: `AutoRedirectingWire` sent an API key header, for example
+  `X-Api-Key` of an `Api`, to a different origin. Now a redirect to a
+  different origin also removes the headers that many APIs use for keys
+  and session tokens. See `AutoRedirectingWire.credentialHeaders`.
+- Add `AutoRedirectingWire.extraCredentialHeaders`. It gives the names of
+  the other headers that a redirect to a different origin removes.
 
 ## 0.7.0
 

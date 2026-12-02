@@ -182,6 +182,46 @@ void main() {
       expect(hop, allOf(hasHeader('authorization', isEmpty), hasHeader('cookie', isEmpty)));
     });
 
+    test('removes API key headers for a redirect to a different origin', () async {
+      mock
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+          condition: hasPath('/a'),
+        )
+        ..next(MkAnswer());
+      await api.get('a', headers: Headers.of({'X-Api-Key': 'key', 'x-goog-api-key': 'key', 'X-Trace': 't'}));
+      final hop = last();
+      expect(hop.uri.host, 'other.test');
+      expect(
+        hop,
+        allOf(hasHeader('x-api-key', isEmpty), hasHeader('x-goog-api-key', isEmpty), hasHeader('x-trace', ['t'])),
+      );
+    });
+
+    test('removes the extra credential headers for a redirect to a different origin', () async {
+      final custom = Api(
+        base: base,
+        wire: mock,
+        headers: Headers.of({'X-Tenant-Secret': 's'}),
+      ).through(AutoRedirectingWire.decorator(extraCredentialHeaders: {'x-tenant-secret'}));
+      mock
+        ..next(
+          MkAnswer(status: 302, headers: Headers.of({'Location': 'https://other.test/x'})),
+          condition: hasPath('/a'),
+        )
+        ..next(MkAnswer());
+      await custom.get('a');
+      expect(last(), hasHeader('x-tenant-secret', isEmpty));
+    });
+
+    test('keeps API key headers for a redirect to the same origin', () async {
+      mock
+        ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})), condition: hasPath('/a'))
+        ..next(MkAnswer());
+      await api.get('a', headers: Headers.of({'X-Api-Key': 'key'}));
+      expect(last(), hasHeader('x-api-key', ['key']));
+    });
+
     test('keeps credentials for a redirect to the same origin', () async {
       mock
         ..next(MkAnswer(status: 302, headers: Headers.of({'Location': '/b'})), condition: hasPath('/a'))
