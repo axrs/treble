@@ -183,11 +183,17 @@ final class StreamedResponse {
   }
 
   /// Stops the transfer of the body and releases the connection.
+  ///
+  /// The method starts the cancel of the body. It does not wait until the
+  /// cancel is complete. If the body has no work to do when it stops, its
+  /// `cancel` gives a completed future of the root zone. A test zone, for
+  /// example the zone of `fakeAsync`, does not run the callbacks of that
+  /// future. The transports release the connection when the cancel starts.
   Future<void> discard() async {
     try {
-      await body.listen(null, cancelOnError: true).cancel();
+      unawaited(body.listen(null, cancelOnError: true).cancel().catchError((Object _) {}));
     } on Object {
-      // The body was read before, or the transfer failed. No action.
+      // The body was read before. No action.
     }
   }
 

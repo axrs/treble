@@ -227,6 +227,11 @@ Stream<List<int>> _guard(
   var waiting = false;
   late final StreamController<List<int>> out;
   void finish([HttpFailure? failure]) {
+    // The source is at its end, it has a failure, or it was cancelled. Do not
+    // cancel it again in `onCancel`. A subscription at its end gives a
+    // completed future of the root zone. A test zone, for example the zone of
+    // `fakeAsync`, does not run the callbacks of that future.
+    subscription = null;
     if (closed) return;
     closed = true;
     if (failure != null) out.addError(failure);

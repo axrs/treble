@@ -64,6 +64,9 @@ Stream<List<int>> watchStream(Stream<List<int>> source, void Function() touch) {
         },
         onError: out.addError,
         onDone: () {
+          // The source is at its end. Do not cancel it in `onCancel`. See
+          // `_guard` of the transport.
+          subscription = null;
           touch();
           unawaited(out.close());
         },

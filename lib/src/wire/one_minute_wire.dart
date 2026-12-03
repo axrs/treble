@@ -106,6 +106,8 @@ final class OneMinuteWire implements StreamWire {
             );
           },
           onDone: () {
+            // The source is at its end. Do not cancel it. See `BodyLimitWire`.
+            subscription = null;
             finish();
             unawaited(out.close());
           },

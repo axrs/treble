@@ -85,6 +85,7 @@ final class BodyLimitWire implements StreamWire {
               out.addError(BodyTooLargeFailure(maxBytes));
               unawaited(out.close());
               unawaited(subscription?.cancel());
+              subscription = null;
               return;
             }
             out.add(chunk);
@@ -93,6 +94,11 @@ final class BodyLimitWire implements StreamWire {
             if (!closed) out.addError(error, stack);
           },
           onDone: () {
+            // The source is at its end. Do not cancel it in `onCancel`. A
+            // subscription at its end gives a completed future of the root
+            // zone. A test zone, for example the zone of `fakeAsync`, does not
+            // run the callbacks of that future.
+            subscription = null;
             if (closed) return;
             closed = true;
             unawaited(out.close());

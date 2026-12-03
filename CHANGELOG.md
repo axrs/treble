@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Fix: in a zone that runs its own microtasks, for example `fakeAsync` or
+  `testWidgets`, a request through `BodyLimitWire` did not complete. A
+  streamed request through `OneMinuteWire` also did not complete. These
+  wires put the body in a new stream. At the end of the body, the cancel of
+  the new stream gave a completed future of the root zone. Such a zone does
+  not run the callbacks of that future. Now the wires do not cancel a body
+  that is at its end.
+- Change: `StreamedResponse.discard` starts the cancel of the body. It does
+  not wait until the cancel is complete, for the same reason. The
+  transports release the connection when the cancel starts.
+
 ## 1.0.0
 
 - Fix: `Response.text` took the charset from a quoted parameter value, for
