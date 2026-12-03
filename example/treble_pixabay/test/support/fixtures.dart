@@ -21,6 +21,7 @@ Map<String, Object?> hit(int id) => {
   'tags': 'tag$id, nature',
   'previewURL': 'https://cdn.pixabay.com/photo/p${id}_150.jpg',
   'webformatURL': 'https://pixabay.com/get/g${id}_640.jpg',
+  'largeImageURL': 'https://pixabay.com/get/l${id}_1280.jpg',
   'user': 'user$id',
 };
 

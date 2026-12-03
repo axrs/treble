@@ -102,7 +102,15 @@ void main() {
       expect(photo.user, 'user5');
       expect(photo.pageUrl, Uri.parse('https://pixabay.com/photos/photo-5/'));
       expect(photo.thumbnail(ThumbnailSize.medium), Uri.parse('https://pixabay.com/get/g5_340.jpg'));
-      expect(photo.thumbnail(ThumbnailSize.large), Uri.parse('https://pixabay.com/get/g5_960.jpg'));
+      // The signed addresses do not accept `_960`. The large size is the
+      // `largeImageURL`.
+      expect(photo.thumbnail(ThumbnailSize.large), Uri.parse('https://pixabay.com/get/l5_1280.jpg'));
+    });
+
+    test('with no largeImageURL, the large size is the 640 pixel image', () {
+      final photo = Photo.fromJson({...hit(6), 'largeImageURL': null})!;
+
+      expect(photo.thumbnail(ThumbnailSize.large), Uri.parse('https://pixabay.com/get/g6_640.jpg'));
     });
 
     test('a body that is not a search gives a DecodeFailure', () async {

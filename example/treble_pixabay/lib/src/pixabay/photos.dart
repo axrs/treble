@@ -1,9 +1,12 @@
 import 'package:treble/treble.dart';
 
-/// The image sizes that Pixabay makes from the `webformatURL`.
+/// The image sizes of a [Photo].
 ///
-/// The docs of Pixabay say: replace `_640` in the URL with `_180`, `_340`,
-/// or `_960` for a different size.
+/// The docs of Pixabay say: replace `_640` in the `webformatURL` with `_180`,
+/// `_340`, or `_960` for a different size. But the signed `/get/` addresses
+/// that the API now gives accept only `_180`, `_340`, and `_640`. With `_960`
+/// the server replies 400 Bad Request. Thus [large] uses the
+/// `largeImageURL` of the hit.
 enum ThumbnailSize {
   /// 180 pixels high.
   small('_180'),
@@ -11,13 +14,14 @@ enum ThumbnailSize {
   /// 340 pixels high. The grid uses this size.
   medium('_340'),
 
-  /// A maximum of 960 x 720 pixels. The detail view uses this size.
-  large('_960')
-  ;
+  /// A maximum of 1280 x 1280 pixels, from the `largeImageURL`. The detail
+  /// view uses this size. A hit with no `largeImageURL` gives the 640 pixel
+  /// image.
+  large('_640');
 
   const ThumbnailSize(this.suffix);
 
-  /// The text in place of `_640`.
+  /// The text in place of `_640` in the `webformatURL`.
   final String suffix;
 }
 
@@ -29,6 +33,7 @@ final class Photo {
     required this.user,
     required this.pageUrl,
     required this.webformatUrl,
+    this.largeImageUrl,
   });
 
   /// The ID of the image.
@@ -47,8 +52,15 @@ final class Photo {
   /// 24 hours.
   final Uri webformatUrl;
 
+  /// The address of the image, 1280 pixels at most, or `null`. It is valid
+  /// for 24 hours.
+  final Uri? largeImageUrl;
+
   /// The address of the image in [size].
-  Uri thumbnail(ThumbnailSize size) => Uri.parse(webformatUrl.toString().replaceFirst('_640', size.suffix));
+  Uri thumbnail(ThumbnailSize size) => switch ((size, largeImageUrl)) {
+    (ThumbnailSize.large, final Uri large) => large,
+    _ => Uri.parse(webformatUrl.toString().replaceFirst('_640', size.suffix)),
+  };
 
   /// Decodes one hit, or returns `null` for a hit with no image address.
   static Photo? fromJson(Object? json) => switch (json) {
@@ -64,6 +76,10 @@ final class Photo {
       },
       pageUrl: Uri.parse(page),
       webformatUrl: Uri.parse(web),
+      largeImageUrl: switch (json['largeImageURL']) {
+        final String large => Uri.tryParse(large),
+        _ => null,
+      },
     ),
     _ => null,
   };
