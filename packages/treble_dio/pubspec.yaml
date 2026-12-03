@@ -2,7 +2,6 @@ name: treble_dio
 description: A Treble wire that sends requests with the Dio HTTP client.
 version: 1.0.0
 repository: https://github.com/axrs/treble/tree/main/packages/treble_dio
-publish_to: none
 
 environment:
   sdk: ^3.10.7
