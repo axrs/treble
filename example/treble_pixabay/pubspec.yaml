@@ -1,0 +1,26 @@
+name: treble_pixabay
+description: "A Flutter example of Treble with Pixabay: a shared connection pool, cached results, cancellations, and rate limits."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.7
+  flutter: ">=3.38.0"
+
+dependencies:
+  clock: ^1.1.2
+  flutter:
+    sdk: flutter
+  treble:
+    path: ../..
+  treble_http:
+    path: ../../packages/treble_http
+
+dev_dependencies:
+  fake_async: ^1.3.3
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

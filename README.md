@@ -1258,6 +1258,13 @@ stops a person in the middle is in
 | `example/exponential_backoff_example.dart` | A wire of your own that increases the delay between attempts. |
 | `example/mock_example.dart` | Conditions, counts, and the selection of queries in the mock server. |
 
+`example/treble_pixabay` is a Flutter app for Android and Windows. It
+searches the photos of Pixabay with one shared pool of connections, cached
+pages and images, a search that cancels the search in flight, and thumbnails
+that cancel their download when they leave the screen. It obeys the rate
+limit of the API, and shows a typed failure for each error. Its tests use
+`MkWire`, `FakeWire`, and `MkServerContainer`. See its `README.md`.
+
 ## For jcabi-http users
 
 jcabi-http influenced the API of Treble, but some parts are different:
