@@ -1,4 +1,5 @@
 import 'cancel_token.dart';
+import 'extras.dart';
 import 'headers.dart';
 import 'http_failure.dart';
 import 'http_method.dart';
@@ -6,6 +7,7 @@ import 'request_body.dart';
 import 'response.dart';
 import 'result.dart';
 import 'streamed_response.dart';
+import 'trace.dart';
 import 'uri_ext.dart';
 import 'wire.dart';
 
@@ -166,6 +168,7 @@ final class Request {
     List<WireDecorator> decorators = const [],
     this.cancelToken,
     this.redirectedFrom,
+    this.extras = const Extras.empty(),
   }) : decorators = List.unmodifiable(decorators);
 
   /// The address of the resource.
@@ -201,6 +204,12 @@ final class Request {
   /// `TokenAuthWire` does not add its token to such a request.
   final Uri? redirectedFrom;
 
+  /// The values that this request carries to its wires.
+  ///
+  /// The transport does not send them. For example, `VerboseWire` reads
+  /// `logMode` to skip the log of one request.
+  final Extras extras;
+
   /// Whether this request follows a redirect to an origin that is not the
   /// origin of the first request.
   ///
@@ -229,6 +238,7 @@ final class Request {
     List<WireDecorator>? decorators,
     CancelToken? Function()? cancelToken,
     Uri? Function()? redirectedFrom,
+    Extras? extras,
   }) => Request(
     uri: uri ?? this.uri,
     method: method ?? this.method,
@@ -239,6 +249,7 @@ final class Request {
     decorators: decorators ?? this.decorators,
     cancelToken: cancelToken == null ? this.cancelToken : cancelToken(),
     redirectedFrom: redirectedFrom == null ? this.redirectedFrom : redirectedFrom(),
+    extras: extras ?? this.extras,
   );
 
   /// Returns a copy that also sends through the wire that [decorator] makes.
@@ -322,10 +333,12 @@ final class Request {
     }
   }
 
+  /// Each wire is in a probe. A probe records a span in the [Trace] of the
+  /// request, if the request has one. Otherwise it calls the wire at once.
   Wire _chain() {
-    var chain = wire;
+    var chain = probe(wire);
     for (final decorator in decorators) {
-      chain = decorator(chain);
+      chain = probe(decorator(chain));
     }
     return chain;
   }

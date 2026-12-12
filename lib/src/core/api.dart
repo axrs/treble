@@ -1,4 +1,5 @@
 import 'cancel_token.dart';
+import 'extras.dart';
 import 'headers.dart';
 import 'http_method.dart';
 import 'request.dart';
@@ -18,6 +19,7 @@ import 'wire.dart';
 /// - the [decorators]
 /// - the [headers]
 /// - the [timeouts]
+/// - the [extras]
 ///
 /// Make one [Api] when the app starts, and share it.
 ///
@@ -44,6 +46,7 @@ final class Api {
     this.headers = const Headers.empty(),
     this.timeouts = const Timeouts(),
     List<WireDecorator> decorators = const [],
+    this.extras = const Extras.empty(),
   }) : decorators = List.unmodifiable(decorators);
 
   /// The address that each path starts from.
@@ -64,6 +67,15 @@ final class Api {
   /// added.
   final List<WireDecorator> decorators;
 
+  /// The values that each request carries to its wires.
+  ///
+  /// A value of one request replaces the value of the same key.
+  ///
+  /// ```dart
+  /// final quiet = api.copyWith(extras: Extras.of(logMode, LogMode.never));
+  /// ```
+  final Extras extras;
+
   /// Returns a copy with the given parts replaced.
   Api copyWith({
     Uri? base,
@@ -71,12 +83,14 @@ final class Api {
     Headers? headers,
     Timeouts? timeouts,
     List<WireDecorator>? decorators,
+    Extras? extras,
   }) => Api(
     base: base ?? this.base,
     wire: wire ?? this.wire,
     headers: headers ?? this.headers,
     timeouts: timeouts ?? this.timeouts,
     decorators: decorators ?? this.decorators,
+    extras: extras ?? this.extras,
   );
 
   /// Returns a copy that also sends each request through the wire that
@@ -103,6 +117,7 @@ final class Api {
   /// [Iterable], each element becomes one parameter value. The [headers]
   /// replace the API headers of the same name. If [timeouts] is `null`, the
   /// request uses the API [timeouts].
+  /// The [extras] replace the API extras of the same key.
   Request request(
     String path, {
     HttpMethod method = HttpMethod.get,
@@ -111,6 +126,7 @@ final class Api {
     RequestBody body = const EmptyBody(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) {
     final hash = path.indexOf('#');
     final local = hash < 0 ? path : path.substring(0, hash);
@@ -132,6 +148,7 @@ final class Api {
       wire: wire,
       decorators: decorators,
       cancelToken: cancelToken,
+      extras: this.extras.merge(extras),
     );
   }
 
@@ -146,6 +163,7 @@ final class Api {
     RequestBody body = const EmptyBody(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => request(
     path,
     method: method,
@@ -154,6 +172,7 @@ final class Api {
     body: body,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   ).fetch();
 
   /// Sends a request to [path], and returns the reply when its headers
@@ -176,6 +195,7 @@ final class Api {
     RequestBody body = const EmptyBody(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => request(
     path,
     method: method,
@@ -184,6 +204,7 @@ final class Api {
     body: body,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   ).stream();
 
   /// Sends a `GET` request to [path].
@@ -193,7 +214,16 @@ final class Api {
     Headers headers = const Headers.empty(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
-  }) => send(HttpMethod.get, path, query: query, headers: headers, timeouts: timeouts, cancelToken: cancelToken);
+    Extras extras = const Extras.empty(),
+  }) => send(
+    HttpMethod.get,
+    path,
+    query: query,
+    headers: headers,
+    timeouts: timeouts,
+    cancelToken: cancelToken,
+    extras: extras,
+  );
 
   /// Sends a `POST` request with [body] to [path].
   Future<Result<Response>> post(
@@ -203,6 +233,7 @@ final class Api {
     Headers headers = const Headers.empty(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => send(
     HttpMethod.post,
     path,
@@ -211,6 +242,7 @@ final class Api {
     headers: headers,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   );
 
   /// Sends a `PUT` request with [body] to [path].
@@ -221,6 +253,7 @@ final class Api {
     Headers headers = const Headers.empty(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => send(
     HttpMethod.put,
     path,
@@ -229,6 +262,7 @@ final class Api {
     headers: headers,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   );
 
   /// Sends a `PATCH` request with [body] to [path].
@@ -239,6 +273,7 @@ final class Api {
     Headers headers = const Headers.empty(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => send(
     HttpMethod.patch,
     path,
@@ -247,6 +282,7 @@ final class Api {
     headers: headers,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   );
 
   /// Sends a `DELETE` request to [path].
@@ -257,6 +293,7 @@ final class Api {
     Headers headers = const Headers.empty(),
     Timeouts? timeouts,
     CancelToken? cancelToken,
+    Extras extras = const Extras.empty(),
   }) => send(
     HttpMethod.delete,
     path,
@@ -265,6 +302,7 @@ final class Api {
     headers: headers,
     timeouts: timeouts,
     cancelToken: cancelToken,
+    extras: extras,
   );
 
   /// Returns the API headers with each header of [overrides] in place of the
