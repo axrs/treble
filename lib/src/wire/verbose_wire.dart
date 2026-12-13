@@ -1,12 +1,12 @@
-import 'dart:convert';
-
-import '../core/headers.dart';
 import '../core/request.dart';
 import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
+import 'log_policy.dart';
+import 'redactor.dart';
 
 /// A [Wire] that writes each request and each result to a log function.
 ///
@@ -36,6 +36,28 @@ import '../core/wire.dart';
 ///
 /// The log of a different body shows the body as it is. Thus do not log a
 /// body that contains a secret in a different format.
+///
+/// By default, the wire writes two messages for each request: the request
+/// before it sends it, and the result when it arrives. These options change
+/// the messages:
+///
+/// - [policy] decides which requests the wire logs. The [logMode] of a
+///   request comes first.
+/// - [announce] writes a short start line with a log id, and one end
+///   message with the request and the result.
+/// - [trace] adds the time of each wire to the end message.
+///
+/// ```dart
+/// api.through(VerboseWire.decorator(
+///   log: logger.info,
+///   policy: LogPolicy.ignoreStatus({404}, methods: {HttpMethod.get}),
+///   announce: true,
+///   trace: true,
+/// ));
+/// ```
+///
+/// For one entry for each request, for example to send to a report
+/// service, use `LogWire`.
 final class VerboseWire implements StreamWire {
   /// Creates a wire that sends through [origin] and writes to [log].
   const VerboseWire(
@@ -44,6 +66,9 @@ final class VerboseWire implements StreamWire {
     this.hidden = defaultHidden,
     this.hiddenFields = defaultHiddenFields,
     this.maxBody = 2000,
+    this.policy,
+    this.announce = false,
+    this.trace = false,
   });
 
   /// Returns a [WireDecorator] that makes a [VerboseWire] with these options.
@@ -56,8 +81,20 @@ final class VerboseWire implements StreamWire {
     Set<String> hidden = defaultHidden,
     Set<String> hiddenFields = defaultHiddenFields,
     int maxBody = 2000,
+    LogPolicy? policy,
+    bool announce = false,
+    bool trace = false,
   }) =>
-      (origin) => VerboseWire(origin, log: log, hidden: hidden, hiddenFields: hiddenFields, maxBody: maxBody);
+      (origin) => VerboseWire(
+        origin,
+        log: log,
+        hidden: hidden,
+        hiddenFields: hiddenFields,
+        maxBody: maxBody,
+        policy: policy,
+        announce: announce,
+        trace: trace,
+      );
 
   /// The fields whose values the log does not show, by default.
   static const Set<String> defaultHiddenFields = {
@@ -128,46 +165,81 @@ final class VerboseWire implements StreamWire {
   /// A negative value is the same as `0`.
   final int maxBody;
 
-  @override
-  Future<Result<StreamedResponse>> stream(Request request) async {
-    _logRequest(request);
-    final result = await origin.streamOrSend(request);
-    _write(
-      () => result.fold<String>(
-        ok: (reply) => '${reply.status} ${reply.reason}\n${_headers(reply.headers)}\n\n<stream>',
-        err: (failure) => '$failure',
-      ),
-    );
-    return result;
-  }
+  /// The rules that decide which requests the wire logs, or `null` to log
+  /// each request.
+  ///
+  /// With a policy, the wire writes nothing before the result, unless
+  /// [announce] is `true`. Then it writes the request and the result if the
+  /// policy allows them. The [logMode] of a request comes before the
+  /// policy.
+  final LogPolicy? policy;
+
+  /// Whether the wire writes a short start line before it sends a request.
+  ///
+  /// The start line has the log id of the request, the method, and the
+  /// URI, for example `#17 → GET https://example.com/users`. The end
+  /// message has the same id, the request, and the result. If the [policy]
+  /// does not log the result, the end message is one short line, for
+  /// example `#17 ← 404 Not Found not logged (38 ms)`.
+  final bool announce;
+
+  /// Whether the wire records a [Trace] of the wires that it wraps.
+  ///
+  /// The wire adds the spans to the end message. A request that already
+  /// has a [Trace] in its extras also gets its spans in the log.
+  final bool trace;
 
   @override
-  Future<Result<Response>> send(Request request) async {
-    _logRequest(request);
-    final result = await origin.send(request);
-    _write(
-      () => result.fold<String>(
-        ok: (response) =>
-            '${response.status} ${response.reason}\n${_headers(response.headers)}\n\n'
-            '${_cut(_responseBody(response))}',
-        err: (failure) => '$failure',
-      ),
-    );
+  Future<Result<StreamedResponse>> stream(Request request) => _run(request, origin.streamOrSend);
+
+  @override
+  Future<Result<Response>> send(Request request) => _run(request, origin.send);
+
+  Redactor get _redactor => Redactor(hidden: hidden, hiddenFields: hiddenFields, maxBody: maxBody);
+
+  Future<Result<T>> _run<T extends Object>(Request request, Future<Result<T>> Function(Request request) call) async {
+    final mode = modeOf(request);
+    if (mode == LogMode.never) return call(request);
+    final rules = mode == LogMode.auto ? policy : null;
+    if (rules != null && !rules.allowsRequest(request)) return call(request);
+    var extras = request.extras;
+    int? id;
+    if (announce) {
+      id = extras.get(logId) ?? nextLogId();
+      extras = extras.put(logId, id);
+    }
+    var trace = extras.get(traceKey);
+    if (trace == null && this.trace) {
+      trace = Trace();
+      extras = extras.put(traceKey, trace);
+    }
+    final redactor = _redactor;
+    if (announce) {
+      _write(() => '#$id → ${redactor.line(request)}');
+    } else if (rules == null) {
+      _write(() => redactor.request(request));
+    }
+    final watch = Stopwatch()..start();
+    final result = await call(identical(extras, request.extras) ? request : request.copyWith(extras: extras));
+    final elapsed = watch.elapsed;
+    if (rules != null) {
+      final entry = LogEntry(id: id, request: request, result: result, elapsed: elapsed, trace: trace?.spans);
+      if (!rules.allowsResult(entry)) {
+        if (announce) _write(() => '#$id ← ${redactor.status(result)} not logged (${elapsed.inMilliseconds} ms)');
+        return result;
+      }
+    }
+    if (announce) {
+      _write(
+        () =>
+            '#$id ← ${redactor.status(result)} (${elapsed.inMilliseconds} ms)\n'
+            '${redactor.request(request)}\n\n${redactor.result(result)}${traceText(trace?.spans)}',
+      );
+    } else {
+      if (rules != null) _write(() => redactor.request(request));
+      _write(() => '${redactor.result(result)}${traceText(trace?.spans)}');
+    }
     return result;
-  }
-
-  void _logRequest(Request request) => _write(() => _describe(request));
-
-  String _describe(Request request) {
-    final uri = request.uri;
-    final info = uri.userInfo;
-    var shown = '$uri';
-    if (uri.hasQuery) shown = shown.replaceFirst('?${uri.query}', '?${_form(uri.query)}');
-    // A fragment can also have fields, for example `#access_token=...`.
-    if (uri.hasFragment) shown = shown.replaceFirst('#${uri.fragment}', '#${_form(uri.fragment)}');
-    // A user name can be a token, also with a password after it.
-    if (info.isNotEmpty) shown = shown.replaceFirst('$info@', '<hidden>@');
-    return '${request.method.value} $shown\n${_headers(request.headers)}\n\n${_cut(_requestBody(request.body))}';
   }
 
   /// Makes the log message with [message] and gives it to [log]. An error
@@ -178,97 +250,5 @@ final class VerboseWire implements StreamWire {
     } on Object {
       // The log failed. The request does not depend on the log.
     }
-  }
-
-  String _headers(Headers headers) => headers.entries
-      .map((entry) => '${entry.key}: ${_hides(entry.key) ? '<hidden>' : _headerValue(entry.value)}')
-      .join('\n');
-
-  /// Returns [value] with `<hidden>` in place of the hidden fields and the
-  /// user information of each URI in it.
-  ///
-  /// A query or a fragment starts at `?` or `#`, and ends at a space, a
-  /// quote, `<`, `>`, `#`, or the end of [value].
-  String _headerValue(String value) => value
-      .replaceAllMapped(_userInfo, (_) => '//<hidden>@')
-      .replaceAllMapped(_fields, (match) => '${match[1]}${_form(match[2]!)}');
-
-  static final RegExp _userInfo = RegExp(r'//[^/\s?#@<>"]+@');
-  static final RegExp _fields = RegExp(r'''([?#])([^\s<>"'#]*)''');
-
-  String _requestBody(RequestBody body) => switch (body) {
-    FormBody(:final fields) =>
-      '${{
-        for (final MapEntry(:key, :value) in fields.entries) key: _hidesField(key) ? '<hidden>' : value,
-      }}',
-    JsonBody(:final json) => '${_json(json)}',
-    GzipBody(:final body) => '<gzip> ${_requestBody(body)}',
-    _ => '$body',
-  };
-
-  String _responseBody(Response response) {
-    final text = response.text.valueOrNull;
-    if (text == null) return '<${response.bytes.length} bytes>';
-    final type = response.headers.first('content-type')?.toLowerCase() ?? '';
-    if (type.contains('json')) {
-      try {
-        return jsonEncode(_json(jsonDecode(text)));
-      } on Object {
-        return text;
-      }
-    }
-    if (type.contains('x-www-form-urlencoded')) return _form(text);
-    return text;
-  }
-
-  /// Returns [value] with `<hidden>` in place of the value of each hidden
-  /// key of a JSON object.
-  Object? _json(Object? value) => switch (value) {
-    Map() => {
-      for (final MapEntry(:key, value: item) in value.entries) '$key': _hidesField('$key') ? '<hidden>' : _json(item),
-    },
-    List() => [for (final item in value) _json(item)],
-    _ => value,
-  };
-
-  /// Returns the form or query [text] with `<hidden>` in place of the value
-  /// of each hidden field.
-  String _form(String text) => text
-      .split('&')
-      .map((pair) {
-        final index = pair.indexOf('=');
-        if (index < 0) return pair;
-        final String name;
-        try {
-          name = Uri.decodeQueryComponent(pair.substring(0, index));
-        } on Object {
-          return pair;
-        }
-        return _hidesField(name) ? '${pair.substring(0, index)}=<hidden>' : pair;
-      })
-      .join('&');
-
-  bool _hidesField(String name) {
-    final key = _normal(name);
-    return hiddenFields.any((item) => _normal(item) == key);
-  }
-
-  bool _hides(String name) {
-    final key = _normal(name);
-    return hidden.any((item) => _normal(item) == key);
-  }
-
-  /// Returns [name] in lower case with only its letters and digits.
-  ///
-  /// Thus `access_token`, `accessToken`, `access-token`, and `ACCESS.TOKEN`
-  /// are one name. APIs write one name in these different styles.
-  static String _normal(String name) => name.toLowerCase().replaceAll(_separators, '');
-
-  static final RegExp _separators = RegExp('[^a-z0-9]');
-
-  String _cut(String text) {
-    // A negative limit shows no characters.
-    final limit = maxBody < 0 ? 0 : maxBody;
-    return text.length <= limit ? text : '${text.substring(0, limit)}... <${text.length - limit} more characters>';
   }
 }

@@ -110,7 +110,7 @@ void main() {
       await Request(
         uri: Uri.parse('https://x.test/'),
         wire: FakeWire.handler(
-          (_) => ++calls == 1 ? Err(TimeoutFailure('slow')) : Ok(DefaultResponse(status: 200)),
+          (_) => ++calls == 1 ? const Err(TimeoutFailure('slow')) : Ok(DefaultResponse(status: 200)),
         ),
         extras: Extras.of(traceKey, trace),
       ).through(RetryWire.decorator(delay: Duration.zero)).fetch();
