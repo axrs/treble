@@ -30,7 +30,7 @@ import 'log_policy.dart';
 /// If [sink] throws, the wire ignores the error. The result of the request
 /// does not change. The entry contains secrets, for example the
 /// `Authorization` header. Use [LogEntry.describe] for a text without them.
-final class LogWire implements StreamWire {
+final class LogWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] and gives each entry to
   /// [sink].
   const LogWire(this.origin, {required this.sink, this.policy, this.trace = false});
@@ -58,6 +58,9 @@ final class LogWire implements StreamWire {
   /// A request that already has a [Trace] in its extras also gets its
   /// spans in the entry.
   final bool trace;
+
+  @override
+  String get name => 'LogWire';
 
   @override
   Future<Result<StreamedResponse>> stream(Request request) => _run(request, origin.streamOrSend);

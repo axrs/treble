@@ -2,12 +2,13 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that adds a `User-Agent` header to each request.
 ///
 /// The wire does not change a request that already has the header.
-final class UserAgentWire implements StreamWire {
+final class UserAgentWire implements NamedWire, StreamWire {
   /// Creates a wire that sends [agent] through [origin].
   const UserAgentWire(this.origin, {this.agent = 'Treble'});
 
@@ -25,6 +26,9 @@ final class UserAgentWire implements StreamWire {
 
   /// The value of the `User-Agent` header.
   final String agent;
+
+  @override
+  String get name => 'UserAgentWire';
 
   @override
   Future<Result<Response>> send(Request request) => origin.send(_prepare(request));

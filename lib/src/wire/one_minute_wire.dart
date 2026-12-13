@@ -6,6 +6,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that stops a request that takes more than one minute.
@@ -19,7 +20,7 @@ import '../core/wire.dart';
 /// [origin] to obey the cancel. Thus the limit also applies to a wire that
 /// ignores the cancel token, for example a custom wire or a token function.
 /// A cancel of the caller also returns a [CancelledFailure] immediately.
-final class OneMinuteWire implements StreamWire {
+final class OneMinuteWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] with a time [limit].
   const OneMinuteWire(this.origin, {this.limit = const Duration(minutes: 1)});
 
@@ -37,6 +38,9 @@ final class OneMinuteWire implements StreamWire {
 
   /// The maximum time for the request.
   final Duration limit;
+
+  @override
+  String get name => 'OneMinuteWire';
 
   @override
   Future<Result<Response>> send(Request request) async {

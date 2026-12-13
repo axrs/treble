@@ -5,6 +5,7 @@ import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/uri_ext.dart';
 import '../core/wire.dart';
 
@@ -63,7 +64,7 @@ import '../core/wire.dart';
 /// The wire does not follow a redirect that must send again a body that is
 /// not repeatable (see [RequestBody.repeatable]). It stops if the caller
 /// cancels the request.
-final class AutoRedirectingWire implements StreamWire {
+final class AutoRedirectingWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] and follows a maximum of
   /// [maxRedirects] redirects.
   ///
@@ -112,6 +113,9 @@ final class AutoRedirectingWire implements StreamWire {
   /// header of your API that contains a secret and that is not in
   /// [credentialHeaders]. The comparison of names ignores letter case.
   final Set<String> extraCredentialHeaders;
+
+  @override
+  String get name => 'AutoRedirectingWire';
 
   @override
   Future<Result<Response>> send(Request request) => _follow(request, origin.send, (response) => response, (_) async {});

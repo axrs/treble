@@ -12,6 +12,9 @@ final class ETagCachingWire extends HeaderBasedCachingWire {
   /// If `store` is `null`, the wire creates its own store.
   ETagCachingWire(super.origin, {super.store}) : super(versionHeader: 'ETag', conditionHeader: 'If-None-Match');
 
+  @override
+  String get name => 'ETagCachingWire';
+
   /// Returns a [WireDecorator] that makes an [ETagCachingWire] with these options.
   ///
   /// If [store] is `null`, this method creates one [MemoryResponseStore].

@@ -16,6 +16,9 @@ final class LastModifiedCachingWire extends HeaderBasedCachingWire {
         conditionHeader: 'If-Modified-Since',
       );
 
+  @override
+  String get name => 'LastModifiedCachingWire';
+
   /// Returns a [WireDecorator] that makes a [LastModifiedCachingWire] with these options.
   ///
   /// If [store] is `null`, this method creates one [MemoryResponseStore].

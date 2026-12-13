@@ -5,6 +5,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that refuses a response body that has more than [maxBytes]
@@ -28,7 +29,7 @@ import '../core/wire.dart';
 /// final api = Api(base: home, wire: const HttpWire())
 ///     .through(BodyLimitWire.decorator(maxBytes: 10 * 1024 * 1024));
 /// ```
-final class BodyLimitWire implements StreamWire {
+final class BodyLimitWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] with a limit of [maxBytes].
   const BodyLimitWire(this.origin, {required this.maxBytes});
 
@@ -42,6 +43,9 @@ final class BodyLimitWire implements StreamWire {
 
   /// The maximum number of bytes of a response body.
   final int maxBytes;
+
+  @override
+  String get name => 'BodyLimitWire';
 
   @override
   Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read(maxBytes: maxBytes));

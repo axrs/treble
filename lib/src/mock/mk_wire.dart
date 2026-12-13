@@ -7,7 +7,7 @@ import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
-import '../core/wire.dart';
+import '../core/trace.dart';
 import 'mk_container.dart';
 import 'mk_query.dart';
 import 'mk_queue.dart';
@@ -50,7 +50,7 @@ import 'mk_queue.dart';
 ///
 /// A response to a `HEAD` request has no body, as on the network. A
 /// response with status 1xx, 204, or 304 also has no body.
-final class MkWire with MkQueue implements MkAnswers, Wire {
+final class MkWire with MkQueue implements NamedWire, MkAnswers {
   /// Creates a mock with no answers.
   ///
   /// If [verboseLog] is not `null`, the mock writes each step to it. See
@@ -58,6 +58,9 @@ final class MkWire with MkQueue implements MkAnswers, Wire {
   MkWire({void Function(String message)? verboseLog}) {
     this.verboseLog = verboseLog;
   }
+
+  @override
+  String get name => 'MkWire';
 
   @override
   Future<Result<Response>> send(Request request) async {

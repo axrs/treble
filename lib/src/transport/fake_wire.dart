@@ -4,6 +4,7 @@ import '../core/http_failure.dart';
 import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that returns a fixed [response], or the result of a [handler],
@@ -20,7 +21,7 @@ import '../core/wire.dart';
 ///   },
 /// );
 /// ```
-final class FakeWire implements Wire {
+final class FakeWire implements NamedWire {
   /// Creates a wire that returns [response] for each request.
   const FakeWire({Response? response}) : _response = response, handler = null;
 
@@ -47,6 +48,9 @@ final class FakeWire implements Wire {
   /// The copy of a wire with a [handler] does not use the handler. If
   /// [response] is `null`, this method returns this wire, with its handler.
   FakeWire copyWith({Response? response}) => response == null ? this : FakeWire(response: response);
+
+  @override
+  String get name => 'FakeWire';
 
   @override
   Future<Result<Response>> send(Request request) async {

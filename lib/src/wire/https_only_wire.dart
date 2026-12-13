@@ -5,6 +5,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that sends only requests that use `https`.
@@ -44,7 +45,7 @@ import '../core/wire.dart';
 /// The wire checks only the address. The transport checks the certificate
 /// of the server. To trust only the certificates of your server, add a
 /// `PinnedWire` from `io.dart`.
-final class HttpsOnlyWire implements StreamWire {
+final class HttpsOnlyWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] only the requests that use
   /// `https`.
   const HttpsOnlyWire(this.origin, {this.allowLoopback = false});
@@ -72,6 +73,9 @@ final class HttpsOnlyWire implements StreamWire {
   /// it. `HttpWire` and `DioWire` with `followRedirects: true` give an
   /// [InvalidRequestFailure] if this value is `true`.
   static bool get isActive => Zone.current[_zoneKey] == true;
+
+  @override
+  String get name => 'HttpsOnlyWire';
 
   @override
   Future<Result<Response>> send(Request request) async =>

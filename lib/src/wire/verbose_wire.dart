@@ -58,7 +58,7 @@ import 'redactor.dart';
 ///
 /// For one entry for each request, for example to send to a report
 /// service, use `LogWire`.
-final class VerboseWire implements StreamWire {
+final class VerboseWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] and writes to [log].
   const VerboseWire(
     this.origin, {
@@ -188,6 +188,9 @@ final class VerboseWire implements StreamWire {
   /// The wire adds the spans to the end message. A request that already
   /// has a [Trace] in its extras also gets its spans in the log.
   final bool trace;
+
+  @override
+  String get name => 'VerboseWire';
 
   @override
   Future<Result<StreamedResponse>> stream(Request request) => _run(request, origin.streamOrSend);

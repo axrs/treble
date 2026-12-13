@@ -6,6 +6,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import 'pinned_wire.dart';
 
@@ -35,12 +36,15 @@ import 'pinned_wire.dart';
 /// sends nothing. It would accept each certificate, also one that the pins
 /// do not trust, and thus remove the pins. A `TrustedWire` that wraps a
 /// `PinnedWire` does not change the pins (see `PinnedWire`).
-final class TrustedWire implements StreamWire {
+final class TrustedWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin].
   const TrustedWire(this.origin);
 
   /// The wire that receives the request.
   final Wire origin;
+
+  @override
+  String get name => 'TrustedWire';
 
   @override
   Future<Result<Response>> send(Request request) =>
