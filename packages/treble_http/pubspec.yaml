@@ -6,9 +6,11 @@ repository: https://github.com/axrs/treble/tree/main/packages/treble_http
 environment:
   sdk: ^3.10.7
 
+resolution: workspace
+
 dependencies:
   http: ^1.6.0
-  treble: ^1.0.0
+  treble: ^1.1.0
 
 dev_dependencies:
   lints: ^6.0.0
