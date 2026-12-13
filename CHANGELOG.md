@@ -1,5 +1,19 @@
 ## Unreleased
 
+- Add: `Extras`, a set of typed values that a request carries to its
+  wires. `Request.extras`, `Api.extras`, and an `extras` argument on each
+  `Api` method. A call extra replaces the `Api` extra of the same key.
+- Add: `Trace`, `Span`, and `traceKey`. A trace records the time of each
+  wire of a request. `Trace.onSpan` receives each span when it ends. A
+  request without a trace records nothing.
+- Add: `NamedWire`. Each built-in wire has a stable name in a trace.
+- Add: `LogPolicy`, `LogMode`, and `logMode`. A policy decides which
+  requests a log wire logs, before the send and after the result. The
+  `logMode` extra changes the log of one request.
+- Add: `LogWire` and `LogEntry`. The wire gives one entry for each request
+  to a sink.
+- Add: the `policy`, `announce`, and `trace` options of `VerboseWire`.
+  Without these options, the output does not change.
 - Fix: in a zone that runs its own microtasks, for example `fakeAsync` or
   `testWidgets`, a request through `BodyLimitWire` did not complete. A
   streamed request through `OneMinuteWire` also did not complete. These

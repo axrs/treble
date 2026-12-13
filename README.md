@@ -407,6 +407,7 @@ yourself, for example `(origin) => RetryWire(origin, attempts: 5)`.
 | `BasicAuthWire` | Adds basic authentication from the URI. |
 | `TokenAuthWire` | Adds a token, and gets a new token after a 401 reply. |
 | `VerboseWire` | Writes requests and results to a log function. It hides credentials and cuts long bodies. |
+| `LogWire` | Gives one `LogEntry` for each request to a sink, for example a report service. |
 | `RetryWire` | Sends again after a failure or a 5xx status. Set `retryWhen` to change the rule. |
 | `OneMinuteWire` | Stops a request after a time limit. |
 | `GzipRequestWire` | Compresses each large request body with gzip. |
@@ -547,6 +548,78 @@ final class RateLimitFailure extends HttpFailure {
 
 The set of failures is open. Thus a `switch` on a failure must have a
 default case.
+
+### Log requests
+
+`VerboseWire` writes each request and its result to a log function. By
+default, it writes two messages: the request before the send, and the
+result when it arrives. Its options change this output.
+
+```dart
+final api = Api(base: Uri.parse('https://example.com/v1'), wire: const HttpWire())
+    .through(RetryWire.decorator())
+    .through(VerboseWire.decorator(
+      log: logger.info,
+      policy: LogPolicy.ignoreStatus({404}, methods: {HttpMethod.get}),
+      announce: true,
+      trace: true,
+    ));
+```
+
+- `policy` decides which requests the wire logs. Its `request` rule runs
+  before the send. Its `result` rule runs when the result arrives. With a
+  policy, the wire writes nothing before the result, unless `announce` is
+  `true`.
+- `announce` writes a short start line with a log id, for example
+  `#17 → GET https://example.com/v1/users`. The end message has the same
+  id. If the policy ignores the result, the end message is one short line.
+- `trace` adds the time of each wire to the end message.
+
+`LogPolicy.ignoreStatus`, `LogPolicy.ignoreFailures`, and `LogPolicy.skip`
+make common rules. Use `&` to join two policies.
+
+To send the log to one place, use `LogWire`. It gives one `LogEntry` for
+each request when the result arrives. The entry has the request, the
+result, the time, and the trace. `LogEntry.describe` gives its text without
+secrets.
+
+```dart
+api.through(LogWire.decorator(
+  sink: (entry) => reporter.send(entry.describe(), status: entry.status),
+  policy: LogPolicy.ignoreFailures({CancelledFailure}),
+));
+```
+
+Set the `logMode` extra to change the log of one request. `LogMode.never`
+logs nothing. `LogMode.always` logs the request, and does not ask the
+policy. Put an extra on an `Api` to change all of its requests.
+
+```dart
+await api.get('health', extras: Extras.of(logMode, LogMode.never));
+final quiet = api.copyWith(extras: Extras.of(logMode, LogMode.never));
+```
+
+### Trace the wires
+
+A `Trace` records the time that each wire takes. Put it in the extras of a
+request. A request without a trace records nothing.
+
+```dart
+final trace = Trace(onSpan: (span) => print(span)); // onSpan is optional
+await api.get('users', extras: Extras.of(traceKey, trace));
+print(trace);
+// RetryWire 411 ms (self 205 ms) 200
+//   TokenAuthWire 98 ms (self 90 ms) 200
+//     HttpWire 8 ms (self 8 ms) 200
+```
+
+Each `Span` has the name of the wire, its depth, its total time, and its
+own time without the wires that it calls. A retry or a redirect adds a span
+for each call. `onSpan` receives each span when the call of its wire ends.
+Use it to find a wire that does not end.
+
+A wire names itself in a trace with `NamedWire.name`. A different wire uses
+its `runtimeType`, which a release build can change.
 
 ### Check a cached response
 
