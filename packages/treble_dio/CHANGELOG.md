@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add: the wire implements `NamedWire` for a `Trace`. It needs `treble`
+  1.1.0.
+
 ## 1.0.0
 
 - Internal: Complete the README, and add the examples of a shared and an
