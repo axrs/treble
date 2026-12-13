@@ -407,7 +407,8 @@ yourself, for example `(origin) => RetryWire(origin, attempts: 5)`.
 | `BasicAuthWire` | Adds basic authentication from the URI. |
 | `TokenAuthWire` | Adds a token, and gets a new token after a 401 reply. |
 | `VerboseWire` | Writes requests and results to a log function. It hides credentials and cuts long bodies. |
-| `RetryWire` | Sends again after a failure or a 5xx status. Set `retryWhen` to change the rule. |
+| `RetryWire` | Sends again after a failure or a 5xx status, with a constant delay and a random jitter. Set `retryWhen` to change the rule. |
+| `BackoffWire` | Like `RetryWire`, but the delay increases after each attempt. |
 | `OneMinuteWire` | Stops a request after a time limit. |
 | `GzipRequestWire` | Compresses each large request body with gzip. |
 | `AutoRedirectingWire` | Follows redirects. A 303 changes to `GET`. A redirect to a different origin removes credentials. It does not follow a redirect from `https` to `http`. |
@@ -622,59 +623,31 @@ request returns that failure and the wire sends nothing.
 
 ### Retry with exponential backoff
 
-`RetryWire` waits for a constant `delay` between attempts. For a delay that
-increases, write a wire. This wire multiplies the delay by `factor` after
-each attempt, to a maximum of `maxDelay`.
+`RetryWire` waits for a constant `delay` between attempts. `BackoffWire`
+multiplies the delay by `factor` after each attempt, to a maximum of
+`maxDelay`. The two wires use the same `retryWhen` rule.
+
+Both wires add a random time from zero to `jitter` to each delay. The two
+limits are included. The default jitter is 100 ms. A random time stops many
+clients from sending again at the same time. Set `jitter: Duration.zero`
+for no random time. In `BackoffWire`, the jitter can make a pause longer
+than `maxDelay`.
 
 ```dart
-final class BackoffWire implements Wire {
-  const BackoffWire(
-    this.origin, {
-    this.attempts = 5,
-    this.delay = const Duration(milliseconds: 200),
-    this.factor = 2,
-    this.maxDelay = const Duration(seconds: 10),
-  });
-
-  final Wire origin;
-  final int attempts;
-  final Duration delay;
-  final num factor;
-  final Duration maxDelay;
-
-  @override
-  Future<Result<Response>> send(Request request) async {
-    var wait = delay;
-    for (var attempt = 1; ; attempt++) {
-      final result = await origin.send(request);
-      final again = switch (result) {
-        Ok(:final value) => value.status >= 500,
-        Err(:final failure) => failure.retryable,
-      };
-      if (!again || attempt >= attempts || !request.body.repeatable) {
-        return result;
-      }
-      await Future<void>.delayed(wait);
-      wait *= factor;
-      if (wait > maxDelay) wait = maxDelay;
-    }
-  }
-}
-
-// The delays are 100 ms, 200 ms, 400 ms, and 800 ms.
+// The delays are 100 ms, 200 ms, 400 ms, and 800 ms. Each delay gets a
+// random time from zero to 50 ms.
 final result = await Request(uri: Uri.parse('https://example.com'), wire: const HttpWire())
     .through(
-      (origin) => BackoffWire(
-        origin,
+      BackoffWire.decorator(
         delay: const Duration(milliseconds: 100),
+        jitter: const Duration(milliseconds: 50),
       ),
     )
     .fetch();
 ```
 
-This short wire does not stop its delay when the request is cancelled. The
-wire in `example/exponential_backoff_example.dart` does, and it also logs
-the time of each attempt.
+Give a `random` to control the jitter in a test. For example,
+`Random(42)` gives the same delays each time.
 
 ### Stop a person in the middle
 
@@ -1231,7 +1204,7 @@ test('sends again after a server error', () async {
     ..next(MkAnswer.text(200, 'done'));
   final home = (await container.start()).valueOrNull!;
   final result = await Request(uri: home, wire: const HttpWire())
-      .through(RetryWire.decorator(delay: const Duration(milliseconds: 10)))
+      .through(RetryWire.decorator(delay: const Duration(milliseconds: 10), jitter: Duration.zero))
       .fetch();
   expect(result.valueOrNull?.text.valueOrNull, 'done');
   expect(container.queries, 3);
@@ -1255,7 +1228,7 @@ stops a person in the middle is in
 | `example/json_user_example.dart` | A JSON body from a `CreateUser`, and a reply decoded as a `User`. |
 | `example/status_pathways_example.dart` | A pathway for each status with `switch`, `dispatch`, and `recover`. |
 | `example/base64_body_example.dart` | A body of your own that sends base64 text. |
-| `example/exponential_backoff_example.dart` | A wire of your own that increases the delay between attempts. |
+| `example/exponential_backoff_example.dart` | `BackoffWire` with a jitter, and the time of each attempt. |
 | `example/mock_example.dart` | Conditions, counts, and the selection of queries in the mock server. |
 
 `example/treble_pixabay` is a Flutter app for Android and Windows. It

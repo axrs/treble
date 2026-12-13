@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import '../core/cancel_token.dart';
 
@@ -20,4 +21,20 @@ Future<bool> pause(Duration delay, CancelToken? token) {
     done.complete(false);
   });
   return done.future;
+}
+
+/// The random source that a wire uses when it gets no [Random].
+final Random _shared = Random();
+
+/// Returns [delay] plus a random time from zero to [jitter].
+///
+/// The random time can be zero or equal to [jitter]. If [jitter] is zero
+/// or less, the function returns [delay]. If [random] is `null`, the
+/// function uses a shared [Random].
+Duration jittered(Duration delay, Duration jitter, [Random? random]) {
+  final limit = jitter.inMicroseconds;
+  if (limit <= 0) return delay;
+  // Multiply by limit + 1, so that the result can be equal to the limit.
+  final extra = ((random ?? _shared).nextDouble() * (limit + 1)).floor();
+  return delay + Duration(microseconds: min(extra, limit));
 }

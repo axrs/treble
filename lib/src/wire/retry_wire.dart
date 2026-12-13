@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../core/http_failure.dart';
 import '../core/request.dart';
 import '../core/request_body.dart';
@@ -6,6 +8,7 @@ import '../core/result.dart';
 import '../core/streamed_response.dart';
 import '../core/wire.dart';
 import 'pause.dart';
+import 'retry_loop.dart';
 
 /// A [Wire] that sends a request again after a failure.
 ///
@@ -31,8 +34,9 @@ import 'pause.dart';
 ///   that lets the server find a repeated request, for example an
 ///   `Idempotency-Key` header.
 ///
-/// A new attempt makes the caller wait for the [delay]. Set [retryWhen] to
-/// change the rule. This example retries a 503 and a 429 only:
+/// A new attempt makes the caller wait for the [delay], plus a random time
+/// from zero to the [jitter]. The jitter stops many clients from sending
+/// again at the same time. Set [retryWhen] to change the rule. This example retries a 503 and a 429 only:
 ///
 /// ```dart
 /// RetryWire(
@@ -46,12 +50,17 @@ import 'pause.dart';
 /// ```
 final class RetryWire implements StreamWire {
   /// Creates a wire that sends through [origin] a maximum of [attempts]
-  /// times, with a [delay] between the attempts.
+  /// times, with a [delay] and a random [jitter] between the attempts.
+  ///
+  /// The [jitter] must be zero or more. The wire uses a negative jitter as
+  /// zero. Give a [random] to control the jitter, for example in a test.
   const RetryWire(
     this.origin, {
     this.attempts = 3,
     this.delay = const Duration(milliseconds: 500),
+    this.jitter = defaultJitter,
     this.retryWhen = defaultRetryWhen,
+    this.random,
   });
 
   /// Returns a [WireDecorator] that makes a [RetryWire] with these options.
@@ -62,9 +71,21 @@ final class RetryWire implements StreamWire {
   static WireDecorator decorator({
     int attempts = 3,
     Duration delay = const Duration(milliseconds: 500),
+    Duration jitter = defaultJitter,
     bool Function(Result<Response> result) retryWhen = defaultRetryWhen,
+    Random? random,
   }) =>
-      (origin) => RetryWire(origin, attempts: attempts, delay: delay, retryWhen: retryWhen);
+      (origin) => RetryWire(
+        origin,
+        attempts: attempts,
+        delay: delay,
+        jitter: jitter,
+        retryWhen: retryWhen,
+        random: random,
+      );
+
+  /// The jitter that the wire uses when it gets no jitter.
+  static const Duration defaultJitter = Duration(milliseconds: 100);
 
   /// The wire that receives the request.
   final Wire origin;
@@ -72,8 +93,20 @@ final class RetryWire implements StreamWire {
   /// The maximum number of times to send the request.
   final int attempts;
 
-  /// The time to wait before each new attempt.
+  /// The fixed time to wait before each new attempt.
   final Duration delay;
+
+  /// The longest random time to add to the [delay].
+  ///
+  /// Before each new attempt, the wire adds a different random time from
+  /// zero to this value. The two limits are included. A jitter of zero or
+  /// less gives a constant delay.
+  final Duration jitter;
+
+  /// The source of the random times for the [jitter].
+  ///
+  /// If this value is `null`, the wire uses a shared [Random].
+  final Random? random;
 
   /// Returns `true` if the wire must send the request again after `result`.
   ///
@@ -104,26 +137,13 @@ final class RetryWire implements StreamWire {
     Future<Result<T>> Function(Request request) call,
     Response Function(T value) head,
     Future<void> Function(T value) release,
-  ) async {
-    var attempt = 1;
-    while (true) {
-      final result = await call(request);
-      if (attempt >= attempts || !request.body.repeatable) return result;
-      final bool again;
-      try {
-        again = retryWhen(result.map(head));
-      } on Object catch (error) {
-        // A wire must not throw. Release the reply, so that its connection
-        // does not stay open, and report the defect.
-        if (result case Ok(:final value)) await release(value);
-        return Err(UnexpectedFailure('The retryWhen function threw an error.', cause: error));
-      }
-      if (!again) return result;
-      if (result case Ok(:final value)) await release(value);
-      if (!await pause(delay, request.cancelToken)) {
-        return const Err(CancelledFailure());
-      }
-      attempt++;
-    }
-  }
+  ) => retryLoop(
+    request: request,
+    attempts: attempts,
+    call: call,
+    head: head,
+    release: release,
+    retryWhen: retryWhen,
+    wait: (_) => jittered(delay, jitter, random),
+  );
 }

@@ -5,6 +5,7 @@
 library;
 
 export 'src/wire/auto_redirecting_wire.dart';
+export 'src/wire/backoff_wire.dart';
 export 'src/wire/basic_auth_wire.dart';
 export 'src/wire/body_limit_wire.dart';
 export 'src/wire/caching_wire.dart';
