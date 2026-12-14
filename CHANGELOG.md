@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Change: `RetryWire` adds a random jitter to each delay. The wire adds a
+  random time from zero to `jitter` to the `delay`. The two limits are
+  included. The default jitter is 100 ms (`RetryWire.defaultJitter`). Set
+  `jitter: Duration.zero` to keep a constant delay. Give a `random` to
+  control the jitter, for example in a test. The wire uses a negative
+  jitter as zero.
+- New: `BackoffWire` sends a request again with a delay that increases
+  after each attempt. It multiplies the delay by `factor`, to a maximum of
+  `maxDelay`. It has the same `jitter`, `random`, and `retryWhen` options
+  as `RetryWire`. The jitter can make a pause longer than `maxDelay`. It
+  was an example before.
 - Fix: in a zone that runs its own microtasks, for example `fakeAsync` or
   `testWidgets`, a request through `BodyLimitWire` did not complete. A
   streamed request through `OneMinuteWire` also did not complete. These

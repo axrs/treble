@@ -234,6 +234,7 @@ void main() {
       final api = Api(base: base, wire: wire).through(
         RetryWire.decorator(
           delay: Duration.zero,
+          jitter: Duration.zero,
           retryWhen: (result) => switch (result) {
             Ok(value: Response(status: 503)) => true,
             _ => false,

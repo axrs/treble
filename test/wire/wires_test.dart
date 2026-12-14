@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:treble/io.dart';
 import 'package:treble/mock.dart';
+import 'package:treble/src/wire/pause.dart' show jittered;
 import 'package:treble/treble.dart';
 import 'package:treble/wires.dart';
 import 'package:treble_http/treble_http.dart' show HttpWire;
@@ -387,6 +389,7 @@ void main() {
               origin,
               attempts: 5,
               delay: fast,
+              jitter: Duration.zero,
               retryWhen: (result) => switch (result) {
                 Ok(value: Response(status: 503 || 429)) => true,
                 Ok() => false,
@@ -406,6 +409,7 @@ void main() {
             (origin) => RetryWire(
               origin,
               delay: fast,
+              jitter: Duration.zero,
               retryWhen: (result) => result.failureOrNull?.retryable ?? false,
             ),
           )
@@ -422,7 +426,7 @@ void main() {
       final result = await Request(
         uri: Uri.parse('http://localhost/'),
         wire: script,
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.status, 200);
       expect(script.calls, 2);
     });
@@ -435,7 +439,7 @@ void main() {
       final result = await Request(
         uri: Uri.parse('http://localhost/'),
         wire: script,
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.failureOrNull, isA<_RateLimitFailure>());
       expect(script.calls, 1);
     });
@@ -447,7 +451,7 @@ void main() {
       final result = await Request(
         uri: await start(),
         wire: const HttpWire(),
-      ).through(_RateLimitWire.new).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through(_RateLimitWire.new).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.status, 200);
       expect(container.queries, 2);
     });
@@ -459,7 +463,7 @@ void main() {
       final result = await Request(
         uri: await start(),
         wire: const HttpWire(),
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.text.valueOrNull, 'at last');
       expect(container.queries, 3);
     });
@@ -469,7 +473,7 @@ void main() {
       final result = await Request(
         uri: await start(),
         wire: const HttpWire(),
-      ).through((origin) => RetryWire(origin, attempts: 2, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, attempts: 2, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.status, 503);
       expect(container.queries, 2);
     });
@@ -479,7 +483,7 @@ void main() {
       final result = await Request(
         uri: await start(),
         wire: const HttpWire(),
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.status, 404);
       expect(container.queries, 1);
     });
@@ -492,7 +496,7 @@ void main() {
       final result = await Request(
         uri: Uri.parse('http://localhost/'),
         wire: script,
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.valueOrNull?.status, 200);
       expect(script.calls, 2);
     });
@@ -506,7 +510,7 @@ void main() {
         uri: Uri.parse('http://localhost/'),
         body: const _OneTimeBody(),
         wire: script,
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.failureOrNull, isA<ConnectionFailure>());
       expect(script.calls, 1);
     });
@@ -516,7 +520,7 @@ void main() {
       final result = await Request(
         uri: Uri.parse('http://localhost/'),
         wire: script,
-      ).through((origin) => RetryWire(origin, delay: fast)).fetch();
+      ).through((origin) => RetryWire(origin, delay: fast, jitter: Duration.zero)).fetch();
       expect(result.failureOrNull, isA<CancelledFailure>());
       expect(script.calls, 1);
     });
@@ -543,6 +547,242 @@ void main() {
         uri: base,
         wire: wire,
       ).through(RetryWire.decorator(retryWhen: (_) => throw StateError('defect'))).stream();
+      expect(result.failureOrNull, isA<UnexpectedFailure>());
+      expect(wire.cancelled, isTrue);
+    });
+
+    test('has a default jitter of 100 ms', () {
+      const wire = RetryWire(FakeWire());
+      expect(wire.jitter, const Duration(milliseconds: 100));
+      expect(RetryWire.defaultJitter, const Duration(milliseconds: 100));
+    });
+
+    test('uses a negative jitter as zero', () async {
+      final script = _ScriptWire([
+        const Err(ConnectionFailure('down')),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final result = await Request(uri: Uri.parse('http://localhost/'), wire: script)
+          .through(
+            RetryWire.decorator(
+              delay: Duration.zero,
+              jitter: const Duration(seconds: -30),
+              random: _FixedRandom(_justBelowOne),
+            ),
+          )
+          .fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(script.calls, 2);
+    });
+
+    test('adds the jitter to the delay before each new attempt', () async {
+      final script = _ScriptWire([
+        const Err(ConnectionFailure('down')),
+        const Err(ConnectionFailure('down')),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final watch = Stopwatch()..start();
+      final result = await Request(uri: Uri.parse('http://localhost/'), wire: script)
+          .through(
+            RetryWire.decorator(
+              delay: Duration.zero,
+              jitter: const Duration(milliseconds: 150),
+              random: _FixedRandom(_justBelowOne),
+            ),
+          )
+          .fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(script.calls, 3);
+      expect(watch.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 300)));
+    });
+
+    test('a cancellation stops the jitter', () async {
+      final token = CancelToken();
+      final script = _ScriptWire([const Err(ConnectionFailure('down'))]);
+      final watch = Stopwatch()..start();
+      final pending = Request(uri: Uri.parse('http://localhost/'), cancelToken: token, wire: script)
+          .through(
+            RetryWire.decorator(
+              delay: Duration.zero,
+              jitter: const Duration(seconds: 30),
+              random: _FixedRandom(_justBelowOne),
+            ),
+          )
+          .fetch();
+      Timer(const Duration(milliseconds: 100), token.cancel);
+      final result = await pending;
+      expect(result.failureOrNull, isA<CancelledFailure>());
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(script.calls, 1);
+    });
+  });
+
+  group('jittered', () {
+    const delay = Duration(milliseconds: 500);
+    const jitter = Duration(milliseconds: 100);
+
+    test('adds zero for the lowest random value', () {
+      expect(jittered(delay, jitter, _FixedRandom(0)), delay);
+    });
+
+    test('adds the full jitter for the highest random value', () {
+      expect(jittered(delay, jitter, _FixedRandom(_justBelowOne)), delay + jitter);
+    });
+
+    test('adds a value between zero and the jitter', () {
+      final random = Random(7);
+      final seen = <Duration>{};
+      for (var i = 0; i < 1000; i++) {
+        final value = jittered(delay, jitter, random);
+        expect(value.inMicroseconds, inInclusiveRange(delay.inMicroseconds, (delay + jitter).inMicroseconds));
+        seen.add(value);
+      }
+      expect(seen.length, greaterThan(1), reason: 'the jitter must change');
+    });
+
+    test('adds nothing for a jitter of zero or less', () {
+      final random = _FixedRandom(_justBelowOne);
+      expect(jittered(delay, Duration.zero, random), delay);
+      expect(jittered(delay, const Duration(milliseconds: -5), random), delay);
+    });
+
+    test('works with a jitter that is longer than 2^32 microseconds', () {
+      const long = Duration(hours: 3);
+      expect(jittered(Duration.zero, long, _FixedRandom(_justBelowOne)), long);
+    });
+  });
+
+  group('BackoffWire', () {
+    test('multiplies the delay by the factor, to the maximum', () {
+      const wire = BackoffWire(FakeWire(), delay: Duration(milliseconds: 200), maxDelay: Duration(seconds: 1));
+      expect([for (var n = 1; n <= 5; n++) wire.delayAfter(n).inMilliseconds], [200, 400, 800, 1000, 1000]);
+    });
+
+    test('does not overflow after many attempts', () {
+      const wire = BackoffWire(FakeWire(), factor: 10, maxDelay: Duration(minutes: 5));
+      expect(wire.delayAfter(10000), const Duration(minutes: 5));
+    });
+
+    test('gives zero for a maximum of zero or less', () {
+      const wire = BackoffWire(FakeWire(), maxDelay: Duration(seconds: -1));
+      expect(wire.delayAfter(3), Duration.zero);
+    });
+
+    test('has the defaults of the documentation', () {
+      const wire = BackoffWire(FakeWire());
+      expect([for (var n = 1; n <= 4; n++) wire.delayAfter(n).inMilliseconds], [200, 400, 800, 1600]);
+      expect(wire.attempts, 5);
+      expect(wire.jitter, RetryWire.defaultJitter);
+    });
+
+    test('sends again after a server error, and stops after the maximum', () async {
+      final mock = MkWire()..next(MkAnswer(status: 503), count: 5);
+      final result = await Request(
+        uri: base,
+        wire: mock,
+      ).through(BackoffWire.decorator(attempts: 3, delay: Duration.zero, jitter: Duration.zero)).fetch();
+      expect(result.valueOrNull?.status, 503);
+      expect(mock.queries, 3);
+    });
+
+    test('uses retryWhen', () async {
+      final mock = MkWire()..next(MkAnswer(status: 500), count: 5);
+      final result = await Request(
+        uri: base,
+        wire: mock,
+      ).through(BackoffWire.decorator(delay: Duration.zero, jitter: Duration.zero, retryWhen: (_) => false)).fetch();
+      expect(result.valueOrNull?.status, 500);
+      expect(mock.queries, 1);
+    });
+
+    test('does not send again a body that is not repeatable', () async {
+      final script = _ScriptWire([
+        const Err(ConnectionFailure('down')),
+        Ok(DefaultResponse(status: 200)),
+      ]);
+      final result = await Request(
+        uri: base,
+        body: const _OneTimeBody(),
+        wire: script,
+      ).through(BackoffWire.decorator(delay: Duration.zero, jitter: Duration.zero)).fetch();
+      expect(result.failureOrNull, isA<ConnectionFailure>());
+      expect(script.calls, 1);
+    });
+
+    test('adds the jitter to each delay', () async {
+      final mock = MkWire()
+        ..next(MkAnswer(status: 503), count: 2)
+        ..next(MkAnswer());
+      final watch = Stopwatch()..start();
+      final result = await Request(uri: base, wire: mock)
+          .through(
+            BackoffWire.decorator(
+              delay: Duration.zero,
+              jitter: const Duration(milliseconds: 150),
+              random: _FixedRandom(_justBelowOne),
+            ),
+          )
+          .fetch();
+      expect(result.valueOrNull?.status, 200);
+      expect(watch.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 300)));
+    });
+
+    test('a cancellation stops the delay', () async {
+      final token = CancelToken();
+      final script = _ScriptWire([const Err(ConnectionFailure('down'))]);
+      final watch = Stopwatch()..start();
+      final pending = Request(
+        uri: base,
+        cancelToken: token,
+        wire: script,
+      ).through(BackoffWire.decorator(delay: const Duration(seconds: 30))).fetch();
+      Timer(const Duration(milliseconds: 100), token.cancel);
+      final result = await pending;
+      expect(result.failureOrNull, isA<CancelledFailure>());
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(script.calls, 1);
+    });
+
+    test('removes its cancel listener after each pause', () async {
+      // CancelToken binds each listener to the zone of the call. A listener
+      // that stays on the token runs in this zone when the token is cancelled.
+      var runs = 0;
+      final zone = Zone.current.fork(
+        specification: ZoneSpecification(
+          run: <R>(self, parent, zone, f) {
+            runs++;
+            return parent.run(zone, f);
+          },
+          runUnary: <R, T>(self, parent, zone, f, T arg) {
+            runs++;
+            return parent.runUnary(zone, f, arg);
+          },
+        ),
+      );
+      final token = CancelToken();
+      final mock = MkWire()
+        ..next(MkAnswer(status: 503), count: 3)
+        ..next(MkAnswer());
+      final result = await zone.run(
+        () => Request(
+          uri: base,
+          wire: mock,
+          cancelToken: token,
+        ).through(BackoffWire.decorator(delay: const Duration(milliseconds: 1), jitter: Duration.zero)).fetch(),
+      );
+      expect(result.valueOrNull?.status, 200);
+      final before = runs;
+      token.cancel();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(runs - before, 0, reason: 'a pause left a listener on the token');
+    });
+
+    test('discards the streamed reply if retryWhen throws', () async {
+      final wire = _TrackingWire(503);
+      final result = await Request(
+        uri: base,
+        wire: wire,
+      ).through(BackoffWire.decorator(retryWhen: (_) => throw StateError('defect'))).stream();
       expect(result.failureOrNull, isA<UnexpectedFailure>());
       expect(wire.cancelled, isTrue);
     });
@@ -1537,4 +1777,23 @@ final class _ChunkWire implements StreamWire {
   @override
   Future<Result<StreamedResponse>> stream(Request request) async =>
       Ok(StreamedResponse(status: 200, body: Stream.fromIterable(chunks)));
+}
+
+/// The highest value that [Random.nextDouble] can return.
+const double _justBelowOne = 1 - 1 / (1 << 53);
+
+/// A [Random] that always returns the same double.
+final class _FixedRandom implements Random {
+  _FixedRandom(this.value);
+
+  final double value;
+
+  @override
+  double nextDouble() => value;
+
+  @override
+  bool nextBool() => throw UnimplementedError();
+
+  @override
+  int nextInt(int max) => throw UnimplementedError();
 }

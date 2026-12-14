@@ -121,7 +121,7 @@ void main() {
         ..next(MkAnswer(status: 503))
         ..next(MkAnswer.text(200, 'ok'));
       final retrying = api
-          .through(RetryWire.decorator(delay: Duration.zero))
+          .through(RetryWire.decorator(delay: Duration.zero, jitter: Duration.zero))
           .through(UserAgentWire.decorator(agent: 'Test/1'));
       expect((await retrying.get('a')).valueOrNull?.text.valueOrNull, 'ok');
       expect(mock.takeAll(answer: anything).valueOrNull, everyElement(hasHeader('user-agent', ['Test/1'])));

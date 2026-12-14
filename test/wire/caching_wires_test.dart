@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:test/test.dart';
 import 'package:treble/io.dart';
@@ -539,8 +540,44 @@ void main() {
 
     test('makes each wire with the options', () {
       bool never(Result<Response> result) => false;
-      final retry = RetryWire.decorator(attempts: 7, delay: Duration.zero, retryWhen: never)(origin) as RetryWire;
-      expect([retry.origin, retry.attempts, retry.delay, retry.retryWhen], [origin, 7, Duration.zero, never]);
+      final random = Random(1);
+      final retry =
+          RetryWire.decorator(
+                attempts: 7,
+                delay: Duration.zero,
+                jitter: const Duration(seconds: 1),
+                retryWhen: never,
+                random: random,
+              )(origin)
+              as RetryWire;
+      expect(
+        [retry.origin, retry.attempts, retry.delay, retry.jitter, retry.retryWhen, retry.random],
+        [origin, 7, Duration.zero, const Duration(seconds: 1), never, random],
+      );
+      final backoff =
+          BackoffWire.decorator(
+                attempts: 4,
+                delay: const Duration(seconds: 1),
+                factor: 3,
+                maxDelay: const Duration(seconds: 9),
+                jitter: Duration.zero,
+                retryWhen: never,
+                random: random,
+              )(origin)
+              as BackoffWire;
+      expect(
+        [
+          backoff.origin,
+          backoff.attempts,
+          backoff.delay,
+          backoff.factor,
+          backoff.maxDelay,
+          backoff.jitter,
+          backoff.retryWhen,
+          backoff.random,
+        ],
+        [origin, 4, const Duration(seconds: 1), 3, const Duration(seconds: 9), Duration.zero, never, random],
+      );
       final redirect = AutoRedirectingWire.decorator(maxRedirects: 2)(origin) as AutoRedirectingWire;
       expect(redirect.maxRedirects, 2);
       final limit = OneMinuteWire.decorator(limit: const Duration(seconds: 3))(origin) as OneMinuteWire;

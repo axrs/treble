@@ -823,7 +823,7 @@ void main() {
       final result = await Request(
         uri: Uri.parse('http://127.0.0.1:70000/x'),
         wire: const HttpWire(),
-      ).through(RetryWire.decorator(delay: Duration.zero)).fetch();
+      ).through(RetryWire.decorator(delay: Duration.zero, jitter: Duration.zero)).fetch();
       expect(result.failureOrNull, isA<InvalidRequestFailure>());
       expect(result.failureOrNull?.retryable, isFalse);
     });
@@ -833,7 +833,7 @@ void main() {
       final result = await Api(
         base: base,
         wire: mock,
-      ).through(RetryWire.decorator(delay: Duration.zero)).get('a', headers: Headers.of({'Bad Name': 'x'}));
+      ).through(RetryWire.decorator(delay: Duration.zero, jitter: Duration.zero)).get('a', headers: Headers.of({'Bad Name': 'x'}));
       expect(result.failureOrNull, isA<InvalidRequestFailure>());
       expect(result.failureOrNull?.retryable, isFalse);
       expect(mock.queries, 0);
