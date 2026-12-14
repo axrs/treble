@@ -36,7 +36,7 @@ import 'own_client.dart';
 /// A header that the server sends on more than one line has one value. The
 /// `IOClient` of `package:http` joins the lines with `,`, with no space. The
 /// other transports join them with `, `. Each `Set-Cookie` value stays apart.
-final class HttpWire implements StreamWire {
+final class HttpWire implements NamedWire, StreamWire {
   /// Creates a wire that uses [client].
   ///
   /// The [client] must be an [AbortableClient]. Thus a cancel stops the
@@ -79,6 +79,9 @@ final class HttpWire implements StreamWire {
   /// (see [HttpsOnlyWire.isActive]), a wire with this option gives an
   /// [InvalidRequestFailure] and sends nothing.
   final bool followRedirects;
+
+  @override
+  String get name => 'HttpWire';
 
   @override
   Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());

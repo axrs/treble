@@ -7,6 +7,7 @@ library;
 
 export 'src/core/api.dart';
 export 'src/core/cancel_token.dart';
+export 'src/core/extras.dart';
 export 'src/core/headers.dart';
 export 'src/core/http_failure.dart';
 export 'src/core/http_method.dart';
@@ -16,6 +17,7 @@ export 'src/core/response.dart' hide adoptResponse, charsetOf, decodeText, froze
 export 'src/core/result.dart';
 export 'src/core/status.dart';
 export 'src/core/streamed_response.dart';
+export 'src/core/trace.dart' hide probe, wireName;
 export 'src/core/uri_ext.dart';
 export 'src/core/wire.dart';
 export 'src/response/json_response.dart';

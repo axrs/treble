@@ -4,6 +4,7 @@ import '../core/http_method.dart';
 import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import 'response_store.dart';
 
@@ -27,7 +28,7 @@ import 'response_store.dart';
 /// this wire. Add each wire that adds credentials, for example a
 /// `TokenAuthWire`, after this wire. If this wire wraps the token wire, the
 /// key has no token, and different users get the same response.
-abstract base class HeaderBasedCachingWire implements Wire {
+abstract base class HeaderBasedCachingWire implements NamedWire {
   /// Creates a wire that sends through [origin].
   ///
   /// If [store] is `null`, the wire creates its own [MemoryResponseStore].
@@ -49,6 +50,10 @@ abstract base class HeaderBasedCachingWire implements Wire {
 
   /// The store of the kept responses.
   final ResponseStore store;
+
+  /// The name of the wire in a trace. A subclass can replace it.
+  @override
+  String get name => '$runtimeType';
 
   @override
   Future<Result<Response>> send(Request request) async {

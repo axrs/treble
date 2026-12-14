@@ -7,6 +7,7 @@ import '../core/http_method.dart';
 import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import '../wire/response_store.dart';
 import 'fc_cache.dart';
@@ -36,7 +37,7 @@ import 'fc_cache.dart';
 /// that you add before this wire, adds its headers later. Then the key does
 /// not have them, and different users can share a body. Add each wire that
 /// adds credentials after this wire.
-final class FcWire implements Wire {
+final class FcWire implements NamedWire {
   /// Creates a wire that sends through [origin] and keeps bodies in
   /// [cache].
   ///
@@ -60,6 +61,9 @@ final class FcWire implements Wire {
 
   /// The file cache of the kept bodies.
   final FcCache cache;
+
+  @override
+  String get name => 'FcWire';
 
   @override
   Future<Result<Response>> send(Request request) async {

@@ -5,6 +5,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that adds HTTP basic authentication to each request.
@@ -22,12 +23,15 @@ import '../core/wire.dart';
 /// encoded colon in the user name, for example `corp%3Ajeff`, to a `:`.
 /// Then the server reads a different user name and password. Thus the wire
 /// gives an [InvalidRequestFailure] for such a user name, and sends nothing.
-final class BasicAuthWire implements StreamWire {
+final class BasicAuthWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin].
   const BasicAuthWire(this.origin);
 
   /// The wire that receives the changed request.
   final Wire origin;
+
+  @override
+  String get name => 'BasicAuthWire';
 
   @override
   Future<Result<Response>> send(Request request) async => switch (_prepare(request)) {

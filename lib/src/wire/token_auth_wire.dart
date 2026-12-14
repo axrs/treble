@@ -4,6 +4,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that adds an access token to each request.
@@ -40,7 +41,7 @@ import '../core/wire.dart';
 /// ```dart
 /// TokenAuthWire.decorator(token: () => Ok(key), header: 'X-Api-Key', scheme: '');
 /// ```
-final class TokenAuthWire implements StreamWire {
+final class TokenAuthWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] with the token from [token].
   const TokenAuthWire(
     this.origin, {
@@ -79,6 +80,9 @@ final class TokenAuthWire implements StreamWire {
   ///
   /// If it is empty, the header has only the token.
   final String scheme;
+
+  @override
+  String get name => 'TokenAuthWire';
 
   @override
   Future<Result<Response>> send(Request request) => _send(request, origin.send, (response) => response, (_) async {});

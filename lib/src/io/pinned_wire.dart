@@ -7,6 +7,7 @@ import '../core/request.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import '../wire/https_only_wire.dart';
 
@@ -97,7 +98,7 @@ import '../wire/https_only_wire.dart';
 ///
 /// The wire needs `dart:io`. A browser does not let an app pin a
 /// certificate.
-final class PinnedWire implements StreamWire {
+final class PinnedWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] and trusts only
   /// [certificates].
   ///
@@ -154,6 +155,9 @@ final class PinnedWire implements StreamWire {
   final Wire origin;
 
   final _Pins _pins;
+
+  @override
+  String get name => 'PinnedWire';
 
   @override
   Future<Result<Response>> send(Request request) => _pinned(request, () => origin.send(request));

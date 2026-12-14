@@ -4,6 +4,7 @@ import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import 'pause.dart';
 
@@ -44,7 +45,7 @@ import 'pause.dart';
 ///   },
 /// );
 /// ```
-final class RetryWire implements StreamWire {
+final class RetryWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] a maximum of [attempts]
   /// times, with a [delay] between the attempts.
   const RetryWire(
@@ -87,6 +88,9 @@ final class RetryWire implements StreamWire {
     Ok(:final value) => value.status >= 500,
     Err(:final failure) => failure.retryable,
   };
+
+  @override
+  String get name => 'RetryWire';
 
   @override
   Future<Result<Response>> send(Request request) => _loop(request, origin.send, (response) => response, (_) async {});

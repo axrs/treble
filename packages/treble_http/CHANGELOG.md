@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Add: the wire implements `NamedWire` for a `Trace`. It needs `treble`
+  1.1.0.
+
 ## 1.0.0
 
 - Internal: Write the documentation comments in ASD-STE100 Simplified

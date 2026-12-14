@@ -4,6 +4,7 @@ import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/streamed_response.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 
 /// A [Wire] that compresses each large request body with gzip.
@@ -27,7 +28,7 @@ import '../core/wire.dart';
 ///
 /// The transports decode a gzip response without this wire. See
 /// `Response.bytes`.
-final class GzipRequestWire implements StreamWire {
+final class GzipRequestWire implements NamedWire, StreamWire {
   /// Creates a wire that sends through [origin] and compresses each body
   /// that has [minBytes] bytes or more.
   const GzipRequestWire(this.origin, {this.minBytes = 1024, this.level = 6});
@@ -48,6 +49,9 @@ final class GzipRequestWire implements StreamWire {
 
   /// The compression level, from 1 (fast) to 9 (small).
   final int level;
+
+  @override
+  String get name => 'GzipRequestWire';
 
   @override
   Future<Result<Response>> send(Request request) => origin.send(_prepare(request));

@@ -24,3 +24,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# treble_http depends on the hosted treble. Use the local treble here.
+dependency_overrides:
+  treble:
+    path: ../..

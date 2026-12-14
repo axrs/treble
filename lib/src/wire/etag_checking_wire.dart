@@ -5,6 +5,7 @@ import '../core/request_body.dart';
 import '../core/response.dart';
 import '../core/result.dart';
 import '../core/status.dart';
+import '../core/trace.dart';
 import '../core/wire.dart';
 import 'caching_wire.dart';
 import 'response_store.dart';
@@ -65,7 +66,7 @@ import 'response_store.dart';
 /// this wire. Add each wire that adds credentials, for example a
 /// `TokenAuthWire`, after this wire. If this wire wraps the token wire, the
 /// key has no token, and different users get the same response.
-final class ETagCheckingWire implements Wire {
+final class ETagCheckingWire implements NamedWire {
   /// Creates a wire that sends through [origin] and checks the responses
   /// in [store].
   const ETagCheckingWire(
@@ -121,6 +122,9 @@ final class ETagCheckingWire implements Wire {
   /// The server can change. Thus the wire does not stop the checks for all
   /// time. The default is 10 minutes.
   final Duration recheckAfter;
+
+  @override
+  String get name => 'ETagCheckingWire';
 
   @override
   Future<Result<Response>> send(Request request) async {

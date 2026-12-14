@@ -74,7 +74,7 @@ import 'idle_limit.dart';
 ///
 /// The wire implements [StreamWire]. Thus `Request.stream` gives the body
 /// as the server sends it.
-final class DioWire implements StreamWire {
+final class DioWire implements NamedWire, StreamWire {
   /// Creates a wire that uses [client].
   const DioWire({this.client, this.followRedirects = false, this.maxRedirects = 5});
 
@@ -101,6 +101,9 @@ final class DioWire implements StreamWire {
 
   /// The maximum number of redirects that the client follows.
   final int maxRedirects;
+
+  @override
+  String get name => 'DioWire';
 
   @override
   Future<Result<Response>> send(Request request) => stream(request).flatMap((reply) => reply.read());
